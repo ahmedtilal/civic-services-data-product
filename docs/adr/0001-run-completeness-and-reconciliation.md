@@ -20,4 +20,4 @@ Landing reads a live source in pages. The source can change while a run is pagin
 
 - Landing is not a transactional snapshot of the source. Freshness and completeness claims must say so.
 - Raw storage grows with each rerun. Cleanup is a later, deliberate decision.
-- Part 4 builds the merge by `request_id` on top of the latest-complete-run lookup.
+- Part 4 builds the staging overwrite on top of the latest-complete-run lookup; see [ADR 0002](0002-staging-overwrites-the-interval.md).

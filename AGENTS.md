@@ -10,7 +10,7 @@ Use the full product ID `civic_service_requests`. The first source is the NYC Op
 
 Each part of the series is a branch, and a branch is the previous one plus one squashed commit. See [the roadmap](docs/roadmap.md) for the list. This file describes the branch it is on: update it in the same commit that changes what the branch contains, and do not describe code or infrastructure that a later branch adds.
 
-**Current branch: `part-03-land-raw-locally` (article 4).** It adds `civic-data land-raw`, a Masoora pipeline that lands one batch as byte-for-byte CSV pages plus a manifest in a local raw store, with pytest tests and [ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md). There is no intermediate layer, no DuckDB, and no cloud resources yet.
+**Current branch: `part-04-intermediate-layer` (article 5).** It adds `civic-data build-intermediate`, a Masoora pipeline that validates and normalizes the latest complete raw run for an interval and overwrites that interval in the DuckDB `staging` schema ([ADR 0002](docs/adr/0002-staging-overwrites-the-interval.md)), on top of `civic-data land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)). There is no quality gate, no `products` view, and no cloud resources yet.
 
 - The exploration notebook (`notebooks/nyc_311_exploration.py`) still declares its own pinned dependencies and writes nothing.
 - Record measured source numbers with the date and a note that they are point-in-time. Never record an estimate as a measurement. Tests must not depend on live source numbers.
@@ -31,9 +31,16 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 - Tests need no network. Their layout and scope are in [the coding standards](CODING_STANDARDS.md#tests).
 - Logs carry run ID, bounds, counts, duration, and outcome only.
 
+### Intermediate layer and staging rules
+
+- `build-intermediate` takes the interval a scheduler passes (`--start`, exclusive `--end`) and reads only the latest complete run whose window equals it. With none, it fails; it never reads another window or an incomplete run.
+- Verify every page's size and SHA-256 against the manifest before parsing. Never modify raw files.
+- Staging writes go through the `StagingStore` interface (`DuckDbStagingStore` locally). One transaction deletes the interval's rows, inserts the new ones, and replaces the interval's rows in `staging.rejects`; a failure leaves the earlier rows. `request_id` stays unique.
+- Rejects hold the page path, row number, `unique_key`, and reason, never the row payload. Do not add a row-count guard or quality thresholds before part 5.
+- Tests use a real DuckDB file in a temporary directory.
+
 Later parts add these rules to this file as the matching code lands:
 
-- **Part 4**: the intermediate layer and the `staging` DuckDB schema.
 - **Part 5**: the quality gate and the `products` output view.
 - **Part 6**: Google Cloud, Terraform, `europe-west2`, and credential rules.
 - **Part 7**: scheduling, logging fields, and alerts.
@@ -41,7 +48,7 @@ Later parts add these rules to this file as the matching code lands:
 ## Architecture constraints
 
 - Keep the installable package under `src/civic_service_requests/`; keep the Typer CLI thin.
-- Each pipeline is a package, `pipelines/<name>/`: `context.py`, `read.py`, `transform.py`, `write.py` for its steps, and `pipeline.py` with `build_pipeline` and `run`. Add `transform.py` only when there is a transform. Code shared by pipelines (manifest, raw store, source) sits at the package root. Other code imports a pipeline through its `__init__.py`; the CLI may also import its default constants from `context.py`.
+- Each pipeline is a package, `pipelines/<name>/`: `context.py`, `read.py`, `transform.py`, `write.py` for its steps, and `pipeline.py` with `build_pipeline` and `run`. Add `transform.py` only when there is a transform. Code shared by pipelines (manifest, raw store, source) sits at the package root. Other code imports a pipeline through its `__init__.py`; the CLI may also import its default constants from `context.py`, or from `batch.py` for the window and run ID shared by every pipeline's context.
 - Read [the coding standards](CODING_STANDARDS.md) before writing or reviewing Python or tests.
 - Use Pydantic at command and pipeline boundaries.
 - The project is local first. Do not add cloud dependencies, credentials, or infrastructure before part 6.

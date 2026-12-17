@@ -19,7 +19,7 @@ flowchart LR
 
 - **Input port:** a bounded CSV extract from NYC Open Data. Later work can add other source formats.
 - **Raw layer:** unchanged CSV pages and a manifest. The manifest records the source, requested window, retrieval time, counts, sizes, and checksums. It marks the run complete only after all pages are written.
-- **Intermediate layer:** validated and normalized records in a private `staging` schema. Its table layout can change as the pipeline learns more about the source.
+- **Intermediate layer:** validated and normalized records in a private `staging` schema. Its table layout can change as the pipeline learns more about the source. `civic-data build-intermediate` replaces one interval of `staging.service_requests` from the latest complete raw run in a single transaction and records rejected rows in `staging.rejects` ([ADR 0002](adr/0002-staging-overwrites-the-interval.md)).
 - **Output port:** the documented contract in the `products` schema. Consumers depend on this interface rather than raw files or staging tables.
 
 The draft schema and quality expectations live in [the data product contract](data-product.md) and machine-readable [product.yaml](../product.yaml).

@@ -24,6 +24,18 @@ _Avoid_: Successful run, finished run
 A run with no manifest, usually because it stopped part-way. Downstream ignores it; its pages are kept for debugging.
 _Avoid_: Failed run, partial run
 
+**Interval**:
+The window a scheduler hands to a build, such as an Airflow data interval. It is the same created-date window as a batch, with an exclusive end.
+_Avoid_: Partition, slice
+
+**Staging**:
+The private DuckDB `staging` schema that holds validated, normalized rows. Building an interval replaces that interval's rows from the latest complete run.
+_Avoid_: Warehouse, clean layer
+
+**Reject**:
+A source row that failed validation (no `unique_key`, or an unparseable `created_date`). It is recorded in `staging.rejects` by page path and row number, without its payload.
+_Avoid_: Error row, bad record
+
 **Latest complete run**:
 For a given request, the complete run with the most recent retrieval time. Its version of the request replaces earlier ones, so a rerun picks up source corrections.
 _Avoid_: Current run, newest run

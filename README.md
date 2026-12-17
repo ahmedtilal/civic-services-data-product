@@ -8,7 +8,7 @@ The project is local first. It starts with the product boundary, a versioned Pyt
 
 Each part of the series is a branch. A branch is the previous branch plus one commit, so the diff between neighbouring branches is the change its article describes. See the [series roadmap](docs/roadmap.md) for the full list.
 
-You are on `part-03-land-raw-locally`, which covers article 4.
+You are on `part-04-intermediate-layer`, which covers article 5.
 
 ## Quick start
 
@@ -38,6 +38,17 @@ uv run --locked civic-data land-raw --start 2025-01-01 --end 2025-01-03 --retrie
 ```
 
 `--end` is exclusive. Rerunning a batch creates a new run and never overwrites an earlier one. The live source can change while paging, so a run is not a transactional snapshot; see [ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md).
+
+## Build the intermediate layer
+
+`build-intermediate` reads the latest complete run for one interval, checks each page against its manifest, validates and normalizes the rows, and replaces that interval in the `staging` schema of `data/civic.duckdb` in one transaction. Rows that fail validation are listed in `staging.rejects`. Run it with the same `--start` and `--end` as `land-raw`; a scheduler passes its data interval here:
+
+```sh
+uv run --locked civic-data build-intermediate
+uv run --locked civic-data build-intermediate --start 2025-01-01 --end 2025-01-03
+```
+
+Rebuilding an interval gives the same rows, and a newer landing replaces them, including removing requests the source no longer returns. See [ADR 0002](docs/adr/0002-staging-overwrites-the-interval.md).
 
 Use `make check` to run Ruff lint and formatting checks, Pyrefly type checks, and the tests. See [Development](docs/development.md) for the full workflow.
 
