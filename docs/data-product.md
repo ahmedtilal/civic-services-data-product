@@ -41,7 +41,7 @@ The first implementation is local. Part 6 maps the same layers to Cloud Storage 
 
 - Raw pages are kept byte-for-byte under `data/raw/<run-id>/`.
 - `manifest.json` records source URL, date bounds, run ID, retrieval time, page offsets, row counts, sizes, and SHA-256 checksums. Page paths are relative to the raw root. It is written last and marks a complete run.
-- Intermediate records remain in the `staging` schema of the local DuckDB file; table names and internal schema are implementation details.
+- Intermediate records remain in the `staging` schema of the local DuckDB file (`data/civic.duckdb` by default); table names and internal schema are implementation details. `build-intermediate` overwrites one interval at a time. Rows without a `unique_key` or with an unparseable `created_date` are not loaded; they are listed in `staging.rejects` by page path and row number, with no source payload.
 - The consumer output is the view `products.civic_service_requests`. The proposed output fields are below.
 
 ## Proposed output schema

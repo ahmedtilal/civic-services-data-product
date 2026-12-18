@@ -10,6 +10,7 @@ readme = "README.md"
 authors = [{ name = "Ahmed Osman" }]
 requires-python = ">=3.14,<3.15"
 dependencies = [
+  "duckdb==2.0.1",
   "httpx==0.28.1",
   "masoora==0.3.0",
   "polars==2.1.0",

@@ -37,6 +37,8 @@ intermediate:
   storage: duckdb
   schema: staging
   table: service_requests
+  rejects_table: rejects
+  write_mode: overwrite_interval
 
 output_port:
   storage: duckdb

@@ -10,6 +10,38 @@ def invoke(*args: str):
     return CliRunner().invoke(cli.app, ["land-raw", *args])
 
 
+def invoke_build(*args: str):
+    return CliRunner().invoke(cli.app, ["build-intermediate", *args])
+
+
+def test_build_invalid_window_exits_2_with_the_reason():
+    result = invoke_build("--start", "2025-01-08", "--end", "2025-01-08")
+
+    assert result.exit_code == 2
+    assert "Invalid options: window_end must be after window_start" in result.output
+
+
+def test_build_without_a_complete_run_exits_1_and_says_so(tmp_path):
+    result = invoke_build(
+        "--raw-dir", str(tmp_path / "raw"), "--db-path", str(tmp_path / "c.duckdb")
+    )
+
+    assert result.exit_code == 1
+    assert "Build" in result.output
+    assert "NoCompleteRun: no complete run for 2025-01-01..2025-01-08" in result.output
+
+
+def test_build_reports_accepted_and_rejected_counts(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1, 2]))
+    paths = ["--raw-dir", str(tmp_path / "raw")]
+    assert invoke(*paths).exit_code == 0
+
+    result = invoke_build(*paths, "--db-path", str(tmp_path / "c.duckdb"))
+
+    assert result.exit_code == 0
+    assert "2 accepted, 0 rejected" in result.output
+
+
 def test_help_works_without_credentials():
     result = invoke("--help")
 
