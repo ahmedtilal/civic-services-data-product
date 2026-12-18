@@ -150,3 +150,32 @@ def test_rejects_are_replaced_for_the_interval_and_carry_no_payload(store):
     assert query(
         store, "select source_run_id, page_path, row_number, reason from staging.rejects"
     ) == [("run-2", "run/page-00000.csv", 1, "missing_unique_key")]
+
+
+def test_reading_an_interval_returns_only_its_rows_and_its_reject_count(store):
+    overwrite(
+        store,
+        JAN_1_TO_8,
+        accepted(("1", datetime(2025, 1, 2), "Open")),
+        bad=rejects("missing_unique_key"),
+    )
+    overwrite(
+        store,
+        JAN_8_TO_15,
+        accepted(("9", datetime(2025, 1, 9), "Open")),
+        bad=rejects("missing_unique_key", "unparseable_created_date"),
+    )
+
+    staged = store.read_window(*JAN_1_TO_8)
+
+    assert staged.rows["request_id"].to_list() == ["1"]
+    assert staged.rows.columns == list(ACCEPTED_SCHEMA)
+    assert staged.rejected == 1
+
+
+def test_reading_a_store_that_was_never_built_is_empty_and_creates_nothing(store):
+    staged = store.read_window(*JAN_1_TO_8)
+
+    assert staged.rows.height == 0
+    assert staged.rejected == 0
+    assert not store.path.exists()

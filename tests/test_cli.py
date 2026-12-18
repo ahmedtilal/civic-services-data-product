@@ -76,3 +76,35 @@ def test_complete_run_reports_its_size_and_silences_request_urls(
     assert result.exit_code == 0
     assert "1 rows in 1 page\n" in result.output
     assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+
+
+def invoke_publish(*args: str):
+    return CliRunner().invoke(cli.app, ["publish-product", *args])
+
+
+def test_publish_invalid_window_exits_2_with_the_reason():
+    result = invoke_publish("--start", "2025-01-08", "--end", "2025-01-08")
+
+    assert result.exit_code == 2
+    assert "Invalid options: window_end must be after window_start" in result.output
+
+
+def test_publish_with_nothing_built_exits_1_and_says_the_gate_failed(tmp_path):
+    result = invoke_publish("--db-path", str(tmp_path / "c.duckdb"))
+
+    assert result.exit_code == 1
+    assert "Publish" in result.output
+    assert "QualityCheckFailed" in result.output
+
+
+def test_publish_reports_how_many_rows_were_published(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1, 2]))
+    paths = ["--raw-dir", str(tmp_path / "raw")]
+    database = ["--db-path", str(tmp_path / "c.duckdb")]
+    assert invoke(*paths).exit_code == 0
+    assert invoke_build(*paths, *database).exit_code == 0
+
+    result = invoke_publish(*database)
+
+    assert result.exit_code == 0
+    assert "2 rows published" in result.output

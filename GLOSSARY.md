@@ -36,6 +36,18 @@ _Avoid_: Warehouse, clean layer
 A source row that failed validation (no `unique_key`, or an unparseable `created_date`). It is recorded in `staging.rejects` by page path and row number, without its payload.
 _Avoid_: Error row, bad record
 
+**Quality gate**:
+The checks `publish-product` runs on an interval of staging before publishing it. It fails only on contract rules (no rows, missing `request_id` or `created_at`, repeated `request_id`, coordinates outside the globe) and otherwise reports counts and null rates.
+_Avoid_: Validation, threshold check
+
+**Published snapshot**:
+The rows that passed the quality gate, kept in the `products` schema behind the view `products.civic_service_requests`. Publishing an interval replaces that interval.
+_Avoid_: Output table, mart
+
+**Output port**:
+The view `products.civic_service_requests`, the only thing consumers read.
+_Avoid_: Gold layer, serving table
+
 **Latest complete run**:
 For a given request, the complete run with the most recent retrieval time. Its version of the request replaces earlier ones, so a rerun picks up source corrections.
 _Avoid_: Current run, newest run

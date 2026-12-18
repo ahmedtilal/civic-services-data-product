@@ -13,7 +13,7 @@ Status: accepted (part 4)
 - **Exact window match.** The build reads the latest complete run whose window equals the interval. It fails when there is none and never falls back to another window.
 - **Rows are checked against the manifest.** Each page's size and SHA-256 must match the manifest before it is parsed.
 - **Rejects are reported, not fatal.** A row with no `unique_key` or an unparseable `created_date` goes to `staging.rejects` with its page path and row number, never its payload. The rest of the interval is built.
-- **No row-count guard yet.** A short complete run replaces the interval, as in any partition overwrite. The log reports rows deleted and inserted, and raw keeps every run for comparison. A threshold would be an invented value, so the quality gate in part 5 decides whether to add one.
+- **No row-count guard yet.** A short complete run replaces the interval, as in any partition overwrite. The log reports rows deleted and inserted, and raw keeps every run for comparison. A threshold would be an invented value, so the quality gate in part 5 decides whether to add one. [ADR 0003](0003-publish-a-gated-snapshot.md) decides against a floor.
 
 ## Consequences
 

@@ -7,6 +7,8 @@ from typing import Protocol
 import duckdb
 import polars as pl
 
+from civic_service_requests.contract import CONTRACT_COLUMNS, CONTRACT_SCHEMA
+
 DEFAULT_DB_PATH = Path("data/civic.duckdb")
 
 _CREATE_STATEMENTS = (
@@ -47,7 +49,21 @@ class OverwriteResult:
     inserted: int
 
 
+@dataclass(frozen=True)
+class StagedWindow:
+    rows: pl.DataFrame
+    rejected: int
+
+
 class StagingStore(Protocol):
+    def read_window(self, window_start: date, window_end: date) -> StagedWindow:
+        """The product fields of rows with `created_at` in `[window_start, window_end)`.
+
+        `rejected` counts the rejects recorded for exactly that window. A store that was
+        never built reads as empty.
+        """
+        ...
+
     def overwrite_window(
         self,
         window_start: date,
@@ -69,6 +85,30 @@ class StagingStore(Protocol):
 class DuckDbStagingStore:
     def __init__(self, path: Path) -> None:
         self.path = path
+
+    def read_window(self, window_start: date, window_end: date) -> StagedWindow:
+        empty = StagedWindow(rows=pl.DataFrame(schema=CONTRACT_SCHEMA), rejected=0)
+        if not self.path.exists():
+            return empty
+        with (
+            tempfile.TemporaryDirectory() as scratch,
+            duckdb.connect(str(self.path), read_only=True) as con,
+        ):
+            rows_file = Path(scratch) / "rows.parquet"
+            try:
+                con.execute(
+                    f"COPY (SELECT {CONTRACT_COLUMNS} FROM staging.service_requests "
+                    "WHERE created_at >= ? AND created_at < ? ORDER BY request_id) "
+                    f"TO '{rows_file}' (FORMAT parquet)",
+                    [window_start, window_end],
+                )
+                row = con.execute(
+                    "SELECT count(*) FROM staging.rejects WHERE window_start = ? AND window_end = ?",
+                    [window_start, window_end],
+                ).fetchone()
+            except duckdb.CatalogException:
+                return empty
+            return StagedWindow(rows=pl.read_parquet(rows_file), rejected=row[0] if row else 0)
 
     def overwrite_window(
         self,

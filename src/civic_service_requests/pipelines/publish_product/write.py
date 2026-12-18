@@ -1,0 +1,36 @@
+import logging
+from collections.abc import Callable
+
+from civic_service_requests.pipelines.publish_product.context import PublishProductContext
+from civic_service_requests.pipelines.publish_product.read import StagedBatch
+from civic_service_requests.pipelines.publish_product.transform import QualityReport
+from civic_service_requests.product_store import ProductStore
+
+logger = logging.getLogger(__name__)
+
+
+class QualityCheckFailed(Exception):
+    def __init__(self, report: QualityReport) -> None:
+        super().__init__(f"quality checks failed: {report.failures}")
+        self.report = report
+
+
+def make_publish_window(
+    products: ProductStore,
+) -> Callable[[PublishProductContext, StagedBatch, QualityReport], None]:
+    def publish_window(
+        context: PublishProductContext, staged: StagedBatch, report: QualityReport
+    ) -> None:
+        if not report.passed:
+            raise QualityCheckFailed(report)
+        result = products.replace_window(
+            context.window_start,
+            context.window_end,
+            publish_run_id=context.run_id,
+            rows=staged.rows,
+        )
+        logger.info(
+            "run_id=%s deleted=%d inserted=%d", context.run_id, result.deleted, result.inserted
+        )
+
+    return publish_window

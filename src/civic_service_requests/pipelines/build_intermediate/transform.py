@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 import polars as pl
 
+from civic_service_requests.contract import CONTRACT_SCHEMA
 from civic_service_requests.pipelines.build_intermediate.context import BuildIntermediateContext
 from civic_service_requests.pipelines.build_intermediate.read import RawPage, RawRun
 
@@ -24,18 +25,7 @@ SOURCE_COLUMNS = {
     "longitude": "longitude",
 }
 
-ACCEPTED_SCHEMA = {
-    "request_id": pl.String,
-    "created_at": pl.Datetime,
-    "closed_at": pl.Datetime,
-    "agency_code": pl.String,
-    "problem_category": pl.String,
-    "problem_detail": pl.String,
-    "status": pl.String,
-    "borough": pl.String,
-    "latitude": pl.Float64,
-    "longitude": pl.Float64,
-}
+ACCEPTED_SCHEMA = CONTRACT_SCHEMA
 REJECTS_SCHEMA = {
     "page_path": pl.String,
     "row_number": pl.Int64,

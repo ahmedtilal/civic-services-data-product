@@ -1,0 +1,135 @@
+from datetime import date, datetime
+from pathlib import Path
+
+import duckdb
+import polars as pl
+import pytest
+from masoora import StepExecutionError
+
+from civic_service_requests.contract import CONTRACT_SCHEMA
+from civic_service_requests.pipelines.build_intermediate.transform import REJECTS_SCHEMA
+from civic_service_requests.pipelines.publish_product import (
+    PublishProductContext,
+    build_pipeline,
+    run,
+)
+from civic_service_requests.pipelines.publish_product.pipeline import QUALITY_REPORT, STAGED_BATCH
+from civic_service_requests.pipelines.publish_product.read import StagedBatch
+from civic_service_requests.pipelines.publish_product.transform import (
+    COORDINATES_OUT_OF_RANGE,
+    INTERVAL_HAS_NO_ROWS,
+)
+from civic_service_requests.pipelines.publish_product.write import QualityCheckFailed
+from civic_service_requests.product_store import DuckDbProductStore
+from civic_service_requests.staging_store import DuckDbStagingStore
+
+JAN_1_TO_8 = (date(2025, 1, 1), date(2025, 1, 8))
+
+
+def requests(*rows: dict) -> pl.DataFrame:
+    return pl.DataFrame(
+        [
+            {**dict.fromkeys(CONTRACT_SCHEMA), "created_at": datetime(2025, 1, 2), **row}
+            for row in rows
+        ],
+        schema=CONTRACT_SCHEMA,
+    )
+
+
+STAGED = StagedBatch(
+    rows=requests({"request_id": "1", "status": "Open"}), rejected=2, known_statuses=frozenset()
+)
+
+
+# make_pipeline_fixture has no scope option, so this runs the testable pipeline itself, once.
+@pytest.fixture(scope="module")
+def wired():
+    pipeline = build_pipeline(
+        DuckDbStagingStore(Path("never-read")), DuckDbProductStore(Path("never-written"))
+    )
+    return pipeline.to_testable(reads={STAGED_BATCH: STAGED}).run(PublishProductContext())
+
+
+def test_the_staged_interval_is_checked_into_a_report(wired):
+    report = wired.catalog[QUALITY_REPORT]
+
+    assert (report.passed, report.row_count, report.rejected) == (True, 1, 2)
+    assert report.new_statuses == ["Open"]
+
+
+def test_the_publish_receives_the_staged_batch_and_its_report(wired):
+    assert wired.written == {STAGED_BATCH: STAGED, QUALITY_REPORT: wired.catalog[QUALITY_REPORT]}
+
+
+@pytest.fixture
+def staging(tmp_path) -> DuckDbStagingStore:
+    return DuckDbStagingStore(tmp_path / "civic.duckdb")
+
+
+@pytest.fixture
+def products(tmp_path) -> DuckDbProductStore:
+    return DuckDbProductStore(tmp_path / "civic.duckdb")
+
+
+def build(staging: DuckDbStagingStore, *rows: dict) -> None:
+    staging.overwrite_window(
+        *JAN_1_TO_8,
+        build_run_id="build-1",
+        source_run_id="raw-1",
+        accepted=requests(*rows),
+        rejects=pl.DataFrame(schema=REJECTS_SCHEMA),
+    )
+
+
+def published(products: DuckDbProductStore, sql: str) -> list[tuple]:
+    with duckdb.connect(str(products.path), read_only=True) as con:
+        return con.execute(sql).fetchall()
+
+
+VIEW_ROWS = "select request_id, status from products.civic_service_requests order by 1"
+
+
+def test_publishing_twice_gives_the_same_published_rows(staging, products):
+    build(staging, {"request_id": "1", "status": "Open"}, {"request_id": "2", "status": "Open"})
+
+    run(PublishProductContext(), staging, products)
+    first = published(products, VIEW_ROWS)
+    summary = run(PublishProductContext(), staging, products)
+
+    assert published(products, VIEW_ROWS) == first == [("1", "Open"), ("2", "Open")]
+    assert summary.published == 2
+    assert summary.report.new_statuses == []
+
+
+def test_a_failed_gate_leaves_the_published_data_in_place(staging, products):
+    build(staging, {"request_id": "1", "status": "Open"})
+    run(PublishProductContext(), staging, products)
+
+    build(staging, {"request_id": "1", "status": "Closed", "latitude": 200.0})
+    with pytest.raises(StepExecutionError) as stopped:
+        run(PublishProductContext(), staging, products)
+
+    assert isinstance(stopped.value.original, QualityCheckFailed)
+    assert stopped.value.original.report.failures == {COORDINATES_OUT_OF_RANGE: 1}
+    assert published(products, VIEW_ROWS) == [("1", "Open")]
+
+
+def test_an_interval_that_was_never_built_stops_and_publishes_nothing(staging, products):
+    with pytest.raises(StepExecutionError) as stopped:
+        run(PublishProductContext(), staging, products)
+
+    assert isinstance(stopped.value.original, QualityCheckFailed)
+    assert stopped.value.original.report.failures == {INTERVAL_HAS_NO_ROWS: 1}
+    assert not products.path.exists()
+
+
+def test_logs_carry_run_facts_but_no_row_payloads(staging, products, caplog):
+    caplog.set_level("INFO")
+    build(staging, {"request_id": "1", "problem_detail": "Café noise"})
+    context = PublishProductContext()
+
+    run(context, staging, products)
+
+    assert context.run_id in caplog.text
+    assert "2025-01-01" in caplog.text
+    assert "Café" not in caplog.text

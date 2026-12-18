@@ -20,7 +20,7 @@ flowchart LR
 - **Input port:** a bounded CSV extract from NYC Open Data. Later work can add other source formats.
 - **Raw layer:** unchanged CSV pages and a manifest. The manifest records the source, requested window, retrieval time, counts, sizes, and checksums. It marks the run complete only after all pages are written.
 - **Intermediate layer:** validated and normalized records in a private `staging` schema. Its table layout can change as the pipeline learns more about the source. `civic-data build-intermediate` replaces one interval of `staging.service_requests` from the latest complete raw run in a single transaction and records rejected rows in `staging.rejects` ([ADR 0002](adr/0002-staging-overwrites-the-interval.md)).
-- **Output port:** the documented contract in the `products` schema. Consumers depend on this interface rather than raw files or staging tables.
+- **Output port:** the documented contract in the `products` schema. Consumers depend on this interface rather than raw files or staging tables. `civic-data publish-product` runs the quality gate on one interval of staging and, only if it passes, replaces that interval in a snapshot table in one transaction. The view `products.civic_service_requests` selects the ten contract columns from the snapshot, so a later staging rebuild is not visible to consumers until it is published ([ADR 0003](adr/0003-publish-a-gated-snapshot.md)).
 
 The draft schema and quality expectations live in [the data product contract](data-product.md) and machine-readable [product.yaml](../product.yaml).
 
@@ -40,7 +40,7 @@ The planned pipeline commands are:
 
 1. `land-raw` fetches the bounded source batch and writes original pages plus a manifest.
 2. `build-intermediate` reads a completed raw run, validates and normalizes it, and merges staging data.
-3. `publish-product` checks quality and replaces the consumer-facing output.
+3. `publish-product` checks quality for one interval and replaces that interval of the consumer-facing output.
 4. `run-daily` calls the required stages in sequence for the first scheduled job (part 7).
 
 ## Reliability boundaries

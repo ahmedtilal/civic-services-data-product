@@ -44,6 +44,8 @@ output_port:
   storage: duckdb
   schema: products
   view: civic_service_requests
+  snapshot_table: service_requests_published
+  write_mode: overwrite_interval
   schema_fields:
     - name: request_id
       type: VARCHAR
@@ -91,10 +93,20 @@ output_port:
       nullable: true
 
 quality:
+  # Enforced by build-intermediate: these rows go to staging.rejects.
   reject_missing_request_id: true
   reject_unparseable_created_at: true
+  # Enforced by the publish-product gate: a failure stops the publish.
+  gate_fails_on:
+    - interval_has_no_rows
+    - missing_request_id_or_created_at
+    - duplicate_request_id
+    - coordinates_out_of_range
+  # Reported by publish-product, never enforced.
   allow_null_closed_at: true
   allow_null_coordinates: true
   report_null_rates: true
+  report_new_status_values: true
+  minimum_row_count: none
   require_idempotent_publication: true
   freshness_sla: none
