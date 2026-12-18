@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import polars as pl
 
 from civic_service_requests.pipelines.publish_product.context import PublishProductContext
-from civic_service_requests.pipelines.publish_product.read import StagedBatch
+from civic_service_requests.pipelines.publish_product.read import IntermediateBatch
 
 INTERVAL_HAS_NO_ROWS = "interval_has_no_rows"
 MISSING_REQUIRED_FIELD = "missing_request_id_or_created_at"
@@ -45,7 +45,7 @@ def _failures(rows: pl.DataFrame) -> dict[str, int]:
     return {rule: count for rule, count in counts.items() if count}
 
 
-def check_quality(context: PublishProductContext, staged: StagedBatch) -> QualityReport:
+def check_quality(context: PublishProductContext, staged: IntermediateBatch) -> QualityReport:
     rows = staged.rows
     null_rates = {
         name: rows[name].null_count() / rows.height if rows.height else 0.0

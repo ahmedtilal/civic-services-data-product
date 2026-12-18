@@ -6,7 +6,7 @@ import pytest
 
 from civic_service_requests.contract import CONTRACT_SCHEMA
 from civic_service_requests.pipelines.publish_product.context import PublishProductContext
-from civic_service_requests.pipelines.publish_product.read import StagedBatch
+from civic_service_requests.pipelines.publish_product.read import IntermediateBatch
 from civic_service_requests.pipelines.publish_product.transform import (
     DUPLICATE_REQUEST_ID,
     QualityReport,
@@ -28,7 +28,7 @@ ROWS = pl.DataFrame(
     ],
     schema=CONTRACT_SCHEMA,
 )
-STAGED = StagedBatch(rows=ROWS, rejected=0, known_statuses=frozenset())
+STAGED = IntermediateBatch(rows=ROWS, rejected=0, known_statuses=frozenset())
 PASSED = QualityReport(row_count=1, failures={}, null_rates={}, new_statuses=[], rejected=0)
 FAILED = QualityReport(
     row_count=1, failures={DUPLICATE_REQUEST_ID: 2}, null_rates={}, new_statuses=[], rejected=0

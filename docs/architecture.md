@@ -12,15 +12,15 @@ The project demonstrates product boundaries, contracts, and quality expectations
 flowchart LR
   SRC[NYC Open Data 311 CSV] --> RAW[Input port: unchanged raw files and manifest]
   RAW --> VALIDATE[Validate and normalize]
-  VALIDATE --> INT[Intermediate staging schema]
+  VALIDATE --> INT[Intermediate intermediate schema]
   INT --> OUT[Published output port]
   OUT --> USER[Analyst or another product]
 ```
 
 - **Input port:** a bounded CSV extract from NYC Open Data. Later work can add other source formats.
 - **Raw layer:** unchanged CSV pages and a manifest. The manifest records the source, requested window, retrieval time, counts, sizes, and checksums. It marks the run complete only after all pages are written.
-- **Intermediate layer:** validated and normalized records in a private `staging` schema. Its table layout can change as the pipeline learns more about the source. `civic-data build-intermediate` replaces one interval of `staging.service_requests` from the latest complete raw run in a single transaction and records rejected rows in `staging.rejects` ([ADR 0002](adr/0002-staging-overwrites-the-interval.md)).
-- **Output port:** the documented contract in the `products` schema. Consumers depend on this interface rather than raw files or staging tables. `civic-data publish-product` runs the quality gate on one interval of staging and, only if it passes, replaces that interval in a snapshot table in one transaction. The view `products.civic_service_requests` selects the ten contract columns from the snapshot, so a later staging rebuild is not visible to consumers until it is published ([ADR 0003](adr/0003-publish-a-gated-snapshot.md)).
+- **Intermediate layer:** validated and normalized records in a private `intermediate` schema. Its table layout can change as the pipeline learns more about the source. `civic-data build-intermediate` replaces one interval of `intermediate.service_requests` from the latest complete raw run in a single transaction and records rejected rows in `intermediate.rejects` ([ADR 0002](adr/0002-intermediate-overwrites-the-interval.md)).
+- **Output port:** the documented contract in the `odp` schema. Consumers depend on this interface rather than raw files or intermediate tables. `civic-data publish-product` runs the quality gate on one interval of intermediate and, only if it passes, replaces that interval in a snapshot table in one transaction. The view `odp.civic_service_requests` selects the ten contract columns from the snapshot, so a later intermediate rebuild is not visible to consumers until it is published ([ADR 0003](adr/0003-publish-a-gated-snapshot.md)).
 
 The draft schema and quality expectations live in [the data product contract](data-product.md) and machine-readable [product.yaml](../product.yaml).
 
@@ -30,7 +30,7 @@ The first version runs on a laptop: raw pages are files on disk, and the interme
 
 Cloud access sits behind small interfaces, such as a raw store with read and write operations for pages and manifests. Part 6 adds Cloud Storage and BigQuery implementations without changing the pipeline steps or the product fields. Pure transformations and `--help` never need credentials.
 
-Planned cloud shape, to be confirmed in part 6: one project, with Cloud Storage and BigQuery co-located in `europe-west2`, a staging dataset `civic_services_staging`, and a consumer dataset `civic_services_products`.
+Planned cloud shape, to be confirmed in part 6: one project, with Cloud Storage and BigQuery co-located in `europe-west2`, a intermediate dataset `civic_services_intermediate`, and a consumer dataset `civic_services_odp`.
 
 ## Runtime
 
@@ -39,7 +39,7 @@ One installable Python package exposes the `civic-data` Typer CLI. Command optio
 The planned pipeline commands are:
 
 1. `land-raw` fetches the bounded source batch and writes original pages plus a manifest.
-2. `build-intermediate` reads a completed raw run, validates and normalizes it, and merges staging data.
+2. `build-intermediate` reads a completed raw run, validates and normalizes it, and merges intermediate data.
 3. `publish-product` checks quality for one interval and replaces that interval of the consumer-facing output.
 4. `run-daily` calls the required stages in sequence for the first scheduled job (part 7).
 

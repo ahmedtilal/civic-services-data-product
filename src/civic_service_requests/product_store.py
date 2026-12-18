@@ -9,10 +9,10 @@ import polars as pl
 
 from civic_service_requests.contract import CONTRACT_COLUMNS
 
-SNAPSHOT_TABLE = "products.service_requests_published"
+SNAPSHOT_TABLE = "odp.service_requests_published"
 
 _CREATE_STATEMENTS = (
-    "CREATE SCHEMA IF NOT EXISTS products",
+    "CREATE SCHEMA IF NOT EXISTS odp",
     f"""
     CREATE TABLE IF NOT EXISTS {SNAPSHOT_TABLE} (
         request_id VARCHAR PRIMARY KEY,
@@ -30,7 +30,7 @@ _CREATE_STATEMENTS = (
     """,
     # The explicit column list keeps processing columns out of the contract.
     f"""
-    CREATE OR REPLACE VIEW products.civic_service_requests AS
+    CREATE OR REPLACE VIEW odp.civic_service_requests AS
     SELECT {CONTRACT_COLUMNS} FROM {SNAPSHOT_TABLE}
     """,
 )

@@ -41,18 +41,18 @@ uv run --locked civic-data land-raw --start 2025-01-01 --end 2025-01-03 --retrie
 
 ## Build the intermediate layer
 
-`build-intermediate` reads the latest complete run for one interval, checks each page against its manifest, validates and normalizes the rows, and replaces that interval in the `staging` schema of `data/civic.duckdb` in one transaction. Rows that fail validation are listed in `staging.rejects`. Run it with the same `--start` and `--end` as `land-raw`; a scheduler passes its data interval here:
+`build-intermediate` reads the latest complete run for one interval, checks each page against its manifest, validates and normalizes the rows, and replaces that interval in the `intermediate` schema of `data/civic.duckdb` in one transaction. Rows that fail validation are listed in `intermediate.rejects`. Run it with the same `--start` and `--end` as `land-raw`; a scheduler passes its data interval here:
 
 ```sh
 uv run --locked civic-data build-intermediate
 uv run --locked civic-data build-intermediate --start 2025-01-01 --end 2025-01-03
 ```
 
-Rebuilding an interval gives the same rows, and a newer landing replaces them, including removing requests the source no longer returns. See [ADR 0002](docs/adr/0002-staging-overwrites-the-interval.md).
+Rebuilding an interval gives the same rows, and a newer landing replaces them, including removing requests the source no longer returns. See [ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md).
 
 ## Publish the output port
 
-`publish-product` checks one interval of staging against the quality gate and, if it passes, replaces that interval in the published snapshot behind the view `products.civic_service_requests`. Consumers query that view and never touch `staging` or the raw files. Run it with the same `--start` and `--end` as `build-intermediate`:
+`publish-product` checks one interval of intermediate against the quality gate and, if it passes, replaces that interval in the published snapshot behind the view `odp.civic_service_requests`. Consumers query that view and never touch `intermediate` or the raw files. Run it with the same `--start` and `--end` as `build-intermediate`:
 
 ```sh
 uv run --locked civic-data publish-product

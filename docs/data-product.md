@@ -4,7 +4,7 @@ This is a draft contract for product `civic_service_requests`. The authoritative
 
 ## Purpose and consumer
 
-The product supports analysis of NYC service requests over time and by responding agency, problem category, borough, and location. Consumers query the published output (`products.civic_service_requests`); they do not depend on raw files or intermediate tables.
+The product supports analysis of NYC service requests over time and by responding agency, problem category, borough, and location. Consumers query the published output (`odp.civic_service_requests`); they do not depend on raw files or intermediate tables.
 
 ## Source and batch
 
@@ -41,8 +41,8 @@ The first implementation is local. Part 6 maps the same layers to Cloud Storage 
 
 - Raw pages are kept byte-for-byte under `data/raw/<run-id>/`.
 - `manifest.json` records source URL, date bounds, run ID, retrieval time, page offsets, row counts, sizes, and SHA-256 checksums. Page paths are relative to the raw root. It is written last and marks a complete run.
-- Intermediate records remain in the `staging` schema of the local DuckDB file (`data/civic.duckdb` by default); table names and internal schema are implementation details. `build-intermediate` overwrites one interval at a time. Rows without a `unique_key` or with an unparseable `created_date` are not loaded; they are listed in `staging.rejects` by page path and row number, with no source payload.
-- The consumer output is the view `products.civic_service_requests`, which selects the fields below from the published snapshot table `products.service_requests_published`. `publish-product` replaces one interval of the snapshot at a time, and only after the quality gate passes ([ADR 0003](adr/0003-publish-a-gated-snapshot.md)). The proposed output fields are below.
+- Intermediate records remain in the `intermediate` schema of the local DuckDB file (`data/civic.duckdb` by default); table names and internal schema are implementation details. `build-intermediate` overwrites one interval at a time. Rows without a `unique_key` or with an unparseable `created_date` are not loaded; they are listed in `intermediate.rejects` by page path and row number, with no source payload.
+- The consumer output is the view `odp.civic_service_requests`, which selects the fields below from the published snapshot table `odp.service_requests_published`. `publish-product` replaces one interval of the snapshot at a time, and only after the quality gate passes ([ADR 0003](adr/0003-publish-a-gated-snapshot.md)). The proposed output fields are below.
 
 ## Proposed output schema
 
@@ -63,7 +63,7 @@ The normalized output names and types are proposals. Verify them against the sel
 
 ## Quality gate
 
-`publish-product` checks one interval of staging before publishing it.
+`publish-product` checks one interval of intermediate before publishing it.
 
 | Check | Effect |
 |---|---|

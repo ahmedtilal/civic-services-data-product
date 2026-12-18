@@ -2,7 +2,7 @@ import logging
 from collections.abc import Callable
 
 from civic_service_requests.pipelines.publish_product.context import PublishProductContext
-from civic_service_requests.pipelines.publish_product.read import StagedBatch
+from civic_service_requests.pipelines.publish_product.read import IntermediateBatch
 from civic_service_requests.pipelines.publish_product.transform import QualityReport
 from civic_service_requests.product_store import ProductStore
 
@@ -17,9 +17,9 @@ class QualityCheckFailed(Exception):
 
 def make_publish_window(
     products: ProductStore,
-) -> Callable[[PublishProductContext, StagedBatch, QualityReport], None]:
+) -> Callable[[PublishProductContext, IntermediateBatch, QualityReport], None]:
     def publish_window(
-        context: PublishProductContext, staged: StagedBatch, report: QualityReport
+        context: PublishProductContext, staged: IntermediateBatch, report: QualityReport
     ) -> None:
         if not report.passed:
             raise QualityCheckFailed(report)

@@ -35,14 +35,14 @@ input_port:
 
 intermediate:
   storage: duckdb
-  schema: staging
+  schema: intermediate
   table: service_requests
   rejects_table: rejects
   write_mode: overwrite_interval
 
 output_port:
   storage: duckdb
-  schema: products
+  schema: odp
   view: civic_service_requests
   snapshot_table: service_requests_published
   write_mode: overwrite_interval
@@ -93,7 +93,7 @@ output_port:
       nullable: true
 
 quality:
-  # Enforced by build-intermediate: these rows go to staging.rejects.
+  # Enforced by build-intermediate: these rows go to intermediate.rejects.
   reject_missing_request_id: true
   reject_unparseable_created_at: true
   # Enforced by the publish-product gate: a failure stops the publish.

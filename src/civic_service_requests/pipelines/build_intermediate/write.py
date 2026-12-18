@@ -1,21 +1,21 @@
 import logging
 from collections.abc import Callable
 
+from civic_service_requests.intermediate_store import IntermediateStore
 from civic_service_requests.pipelines.build_intermediate.context import BuildIntermediateContext
 from civic_service_requests.pipelines.build_intermediate.read import RawRun
 from civic_service_requests.pipelines.build_intermediate.transform import Normalized
-from civic_service_requests.staging_store import StagingStore
 
 logger = logging.getLogger(__name__)
 
 
 def make_overwrite_window(
-    staging: StagingStore,
+    intermediate: IntermediateStore,
 ) -> Callable[[BuildIntermediateContext, RawRun, Normalized], None]:
     def overwrite_window(
         context: BuildIntermediateContext, run: RawRun, normalized: Normalized
     ) -> None:
-        result = staging.overwrite_window(
+        result = intermediate.overwrite_window(
             context.window_start,
             context.window_end,
             build_run_id=context.run_id,

@@ -12,9 +12,9 @@ from civic_service_requests.contract import CONTRACT_COLUMNS, CONTRACT_SCHEMA
 DEFAULT_DB_PATH = Path("data/civic.duckdb")
 
 _CREATE_STATEMENTS = (
-    "CREATE SCHEMA IF NOT EXISTS staging",
+    "CREATE SCHEMA IF NOT EXISTS intermediate",
     """
-    CREATE TABLE IF NOT EXISTS staging.service_requests (
+    CREATE TABLE IF NOT EXISTS intermediate.service_requests (
         request_id VARCHAR PRIMARY KEY,
         created_at TIMESTAMP NOT NULL,
         closed_at TIMESTAMP,
@@ -29,7 +29,7 @@ _CREATE_STATEMENTS = (
     )
     """,
     """
-    CREATE TABLE IF NOT EXISTS staging.rejects (
+    CREATE TABLE IF NOT EXISTS intermediate.rejects (
         window_start DATE NOT NULL,
         window_end DATE NOT NULL,
         build_run_id VARCHAR NOT NULL,
@@ -50,13 +50,13 @@ class OverwriteResult:
 
 
 @dataclass(frozen=True)
-class StagedWindow:
+class IntermediateWindow:
     rows: pl.DataFrame
     rejected: int
 
 
-class StagingStore(Protocol):
-    def read_window(self, window_start: date, window_end: date) -> StagedWindow:
+class IntermediateStore(Protocol):
+    def read_window(self, window_start: date, window_end: date) -> IntermediateWindow:
         """The product fields of rows with `created_at` in `[window_start, window_end)`.
 
         `rejected` counts the rejects recorded for exactly that window. A store that was
@@ -82,12 +82,12 @@ class StagingStore(Protocol):
         ...
 
 
-class DuckDbStagingStore:
+class DuckDbIntermediateStore:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def read_window(self, window_start: date, window_end: date) -> StagedWindow:
-        empty = StagedWindow(rows=pl.DataFrame(schema=CONTRACT_SCHEMA), rejected=0)
+    def read_window(self, window_start: date, window_end: date) -> IntermediateWindow:
+        empty = IntermediateWindow(rows=pl.DataFrame(schema=CONTRACT_SCHEMA), rejected=0)
         if not self.path.exists():
             return empty
         with (
@@ -97,18 +97,20 @@ class DuckDbStagingStore:
             rows_file = Path(scratch) / "rows.parquet"
             try:
                 con.execute(
-                    f"COPY (SELECT {CONTRACT_COLUMNS} FROM staging.service_requests "
+                    f"COPY (SELECT {CONTRACT_COLUMNS} FROM intermediate.service_requests "
                     "WHERE created_at >= ? AND created_at < ? ORDER BY request_id) "
                     f"TO '{rows_file}' (FORMAT parquet)",
                     [window_start, window_end],
                 )
                 row = con.execute(
-                    "SELECT count(*) FROM staging.rejects WHERE window_start = ? AND window_end = ?",
+                    "SELECT count(*) FROM intermediate.rejects WHERE window_start = ? AND window_end = ?",
                     [window_start, window_end],
                 ).fetchone()
             except duckdb.CatalogException:
                 return empty
-            return StagedWindow(rows=pl.read_parquet(rows_file), rejected=row[0] if row else 0)
+            return IntermediateWindow(
+                rows=pl.read_parquet(rows_file), rejected=row[0] if row else 0
+            )
 
     def overwrite_window(
         self,
@@ -135,18 +137,18 @@ class DuckDbStagingStore:
             con.begin()
             try:
                 row = con.execute(
-                    "SELECT count(*) FROM staging.service_requests "
+                    "SELECT count(*) FROM intermediate.service_requests "
                     "WHERE created_at >= ? AND created_at < ?",
                     [window_start, window_end],
                 ).fetchone()
                 deleted = row[0] if row else 0
                 con.execute(
-                    "DELETE FROM staging.service_requests WHERE created_at >= ? AND created_at < ?",
+                    "DELETE FROM intermediate.service_requests WHERE created_at >= ? AND created_at < ?",
                     [window_start, window_end],
                 )
                 con.execute(
                     """
-                    INSERT INTO staging.service_requests
+                    INSERT INTO intermediate.service_requests
                     SELECT request_id, created_at, closed_at, agency_code, problem_category,
                            problem_detail, status, borough, latitude, longitude, ?
                     FROM read_parquet(?)
@@ -165,12 +167,12 @@ class DuckDbStagingStore:
                     [source_run_id, str(accepted_file)],
                 )
                 con.execute(
-                    "DELETE FROM staging.rejects WHERE window_start = ? AND window_end = ?",
+                    "DELETE FROM intermediate.rejects WHERE window_start = ? AND window_end = ?",
                     [window_start, window_end],
                 )
                 con.execute(
                     """
-                    INSERT INTO staging.rejects
+                    INSERT INTO intermediate.rejects
                     SELECT ?, ?, ?, ?, page_path, row_number, unique_key, reason
                     FROM read_parquet(?)
                     """,

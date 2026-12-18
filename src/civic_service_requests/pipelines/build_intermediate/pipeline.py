@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from masoora import Pipeline, PipelineBuilder, StepExecutionError
 
+from civic_service_requests.intermediate_store import IntermediateStore
 from civic_service_requests.pipelines.build_intermediate.context import BuildIntermediateContext
 from civic_service_requests.pipelines.build_intermediate.read import make_read_latest_run
 from civic_service_requests.pipelines.build_intermediate.transform import (
@@ -12,7 +13,6 @@ from civic_service_requests.pipelines.build_intermediate.transform import (
 )
 from civic_service_requests.pipelines.build_intermediate.write import make_overwrite_window
 from civic_service_requests.raw_store import RawStore
-from civic_service_requests.staging_store import StagingStore
 
 RAW_RUN = "raw_run"
 NORMALIZED = "normalized"
@@ -29,27 +29,31 @@ class BuildSummary:
     duplicates_dropped: int
 
 
-def build_pipeline(raw: RawStore, staging: StagingStore) -> Pipeline[BuildIntermediateContext]:
+def build_pipeline(
+    raw: RawStore, intermediate: IntermediateStore
+) -> Pipeline[BuildIntermediateContext]:
     return (
         PipelineBuilder[BuildIntermediateContext]()
         .with_read_step(make_read_latest_run(raw), output=RAW_RUN)
         .with_transform_step(normalize_run, inputs=[RAW_RUN], output=NORMALIZED)
-        .with_write_step(make_overwrite_window(staging), inputs=[RAW_RUN, NORMALIZED])
+        .with_write_step(make_overwrite_window(intermediate), inputs=[RAW_RUN, NORMALIZED])
         .build()
     )
 
 
-def run(context: BuildIntermediateContext, raw: RawStore, staging: StagingStore) -> BuildSummary:
-    """Overwrite the context's window in staging from the latest complete raw run.
+def run(
+    context: BuildIntermediateContext, raw: RawStore, intermediate: IntermediateStore
+) -> BuildSummary:
+    """Overwrite the context's window in intermediate from the latest complete raw run.
 
-    Logs run facts, never row payloads. Raises StepExecutionError if the build stops; staging
+    Logs run facts, never row payloads. Raises StepExecutionError if the build stops; intermediate
     then keeps its previous rows for the window.
     """
     bounds = f"{context.window_start}..{context.window_end}"
     logger.info("run_id=%s bounds=%s started", context.run_id, bounds)
     began = time.monotonic()
     try:
-        catalog = build_pipeline(raw, staging).run(context)
+        catalog = build_pipeline(raw, intermediate).run(context)
     except StepExecutionError as exc:
         logger.error(
             "run_id=%s bounds=%s outcome=failed error=%s duration=%.1fs",

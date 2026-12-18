@@ -47,7 +47,7 @@ def test_consumers_see_exactly_the_contract_columns(store):
     columns = query(
         store,
         "select column_name from information_schema.columns "
-        "where table_schema = 'products' and table_name = 'civic_service_requests' "
+        "where table_schema = 'odp' and table_name = 'civic_service_requests' "
         "order by ordinal_position",
     )
 
@@ -67,9 +67,10 @@ def test_republishing_an_interval_replaces_it_and_leaves_other_intervals(store):
     )
 
     assert (second.deleted, second.inserted) == (2, 1)
-    assert query(
-        store, "select request_id, status from products.civic_service_requests order by 1"
-    ) == [("1", "Closed"), ("9", "Open")]
+    assert query(store, "select request_id, status from odp.civic_service_requests order by 1") == [
+        ("1", "Closed"),
+        ("9", "Open"),
+    ]
 
 
 def test_a_request_that_moved_between_intervals_stays_unique(store):
@@ -77,7 +78,7 @@ def test_a_request_that_moved_between_intervals_stays_unique(store):
 
     replace(store, JAN_8_TO_15, requests(("1", datetime(2025, 1, 8), "Open")))
 
-    assert query(store, "select request_id, created_at from products.civic_service_requests") == [
+    assert query(store, "select request_id, created_at from odp.civic_service_requests") == [
         ("1", datetime(2025, 1, 8))
     ]
 
@@ -90,7 +91,7 @@ def test_a_failed_replace_leaves_the_published_interval_intact(store):
             store, JAN_1_TO_8, requests((None, datetime(2025, 1, 2), "Closed")), run="publish-2"
         )
 
-    assert query(store, "select request_id, status from products.civic_service_requests") == [
+    assert query(store, "select request_id, status from odp.civic_service_requests") == [
         ("1", "Open")
     ]
 
@@ -113,7 +114,7 @@ def test_a_first_publish_that_fails_leaves_no_view_behind(store):
         replace(store, JAN_1_TO_8, requests((None, datetime(2025, 1, 2), "Open")))
 
     assert query(
-        store, "select count(*) from information_schema.tables where table_schema = 'products'"
+        store, "select count(*) from information_schema.tables where table_schema = 'odp'"
     ) == [(0,)]
 
 

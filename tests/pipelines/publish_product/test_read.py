@@ -3,11 +3,11 @@ from datetime import date, datetime
 import polars as pl
 
 from civic_service_requests.contract import CONTRACT_SCHEMA
+from civic_service_requests.intermediate_store import DuckDbIntermediateStore
 from civic_service_requests.pipelines.build_intermediate.transform import REJECTS_SCHEMA
 from civic_service_requests.pipelines.publish_product.context import PublishProductContext
-from civic_service_requests.pipelines.publish_product.read import make_read_staged_window
+from civic_service_requests.pipelines.publish_product.read import make_read_intermediate_window
 from civic_service_requests.product_store import DuckDbProductStore
-from civic_service_requests.staging_store import DuckDbStagingStore
 
 
 def frame(status: str) -> pl.DataFrame:
@@ -26,8 +26,8 @@ def frame(status: str) -> pl.DataFrame:
 
 def test_the_batch_holds_the_staged_interval_and_the_statuses_already_published(tmp_path):
     database = tmp_path / "civic.duckdb"
-    staging, products = DuckDbStagingStore(database), DuckDbProductStore(database)
-    staging.overwrite_window(
+    intermediate, products = DuckDbIntermediateStore(database), DuckDbProductStore(database)
+    intermediate.overwrite_window(
         date(2025, 1, 1),
         date(2025, 1, 8),
         build_run_id="build-1",
@@ -44,7 +44,7 @@ def test_the_batch_holds_the_staged_interval_and_the_statuses_already_published(
         ),
     )
 
-    batch = make_read_staged_window(staging, products)(PublishProductContext())
+    batch = make_read_intermediate_window(intermediate, products)(PublishProductContext())
 
     assert batch.rows["status"].to_list() == ["Escalated"]
     assert batch.known_statuses == {"Open"}

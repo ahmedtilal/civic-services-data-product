@@ -4,7 +4,7 @@ import polars as pl
 
 from civic_service_requests.contract import CONTRACT_SCHEMA
 from civic_service_requests.pipelines.publish_product.context import PublishProductContext
-from civic_service_requests.pipelines.publish_product.read import StagedBatch
+from civic_service_requests.pipelines.publish_product.read import IntermediateBatch
 from civic_service_requests.pipelines.publish_product.transform import (
     COORDINATES_OUT_OF_RANGE,
     DUPLICATE_REQUEST_ID,
@@ -24,10 +24,10 @@ def batch(*rows: dict, rejected: int = 0, known_statuses: frozenset[str] = froze
         ],
         schema=CONTRACT_SCHEMA,
     )
-    return StagedBatch(rows=frame, rejected=rejected, known_statuses=known_statuses)
+    return IntermediateBatch(rows=frame, rejected=rejected, known_statuses=known_statuses)
 
 
-def check(staged: StagedBatch):
+def check(staged: IntermediateBatch):
     return check_quality(PublishProductContext(), staged)
 
 
@@ -98,5 +98,5 @@ def test_statuses_not_yet_published_are_surfaced_not_rejected():
     assert report.new_statuses == ["Escalated"]
 
 
-def test_the_report_carries_the_rejected_count_from_staging():
+def test_the_report_carries_the_rejected_count_from_intermediate():
     assert check(batch({"request_id": "1"}, rejected=4)).rejected == 4
