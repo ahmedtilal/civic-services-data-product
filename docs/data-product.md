@@ -74,6 +74,8 @@ The normalized output names and types are proposals. Verify them against the sel
 | Row count, null rate of `closed_at`, `latitude` and `longitude`, rejects recorded for the interval | Reported |
 | A `status` value not yet in the published snapshot | Reported for review, never rejected |
 
+Every attempt, passed or failed, is kept as one row in `audit.quality_reports` (run ID, interval, outcome, time, row count, rejects, failures, null rates, and new statuses), so the history can be audited. The table is outside the consumer contract and is only added to.
+
 A failed check reports how many rows broke a rule, never the rows. There is no minimum row count: any threshold would be an invented number, so compare the reported count with earlier runs. A consumer example is [queries/requests_by_month_and_borough.sql](../queries/requests_by_month_and_borough.sql). It counts published requests; it does not measure civic need or agency performance.
 
 ## Quality expectations

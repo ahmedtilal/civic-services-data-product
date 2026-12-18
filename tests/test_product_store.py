@@ -6,7 +6,8 @@ import polars as pl
 import pytest
 
 from civic_service_requests.contract import CONTRACT_SCHEMA
-from civic_service_requests.product_store import DuckDbProductStore
+from civic_service_requests.product_store import FAILED, PUBLISHED, DuckDbProductStore
+from civic_service_requests.quality_report import QualityReport
 
 JAN_1_TO_8 = (date(2025, 1, 1), date(2025, 1, 8))
 JAN_8_TO_15 = (date(2025, 1, 8), date(2025, 1, 15))
@@ -124,3 +125,46 @@ def test_the_consumer_query_runs_read_only_against_the_published_view(store):
     sql = (Path(__file__).parent.parent / "queries/requests_by_month_and_borough.sql").read_text()
 
     assert query(store, sql) == [(date(2025, 1, 1), "BRONX", 2)]
+
+
+def test_every_report_is_kept_with_its_outcome_and_counts(store):
+    failed = QualityReport(
+        row_count=3,
+        failures={"duplicate_request_id": 2},
+        null_rates={"closed_at": 0.5},
+        new_statuses=["Escalated"],
+        rejected=1,
+    )
+    passed = QualityReport(row_count=3, failures={}, null_rates={}, new_statuses=[], rejected=0)
+
+    store.record_report(*JAN_1_TO_8, publish_run_id="publish-1", outcome=FAILED, report=failed)
+    store.record_report(*JAN_1_TO_8, publish_run_id="publish-2", outcome=PUBLISHED, report=passed)
+
+    assert query(
+        store,
+        "select publish_run_id, outcome, window_start, window_end, row_count, rejected, "
+        "failures ->> 'duplicate_request_id', null_rates ->> 'closed_at', new_statuses ->> '$[0]' "
+        "from audit.quality_reports order by 1",
+    ) == [
+        ("publish-1", FAILED, *JAN_1_TO_8, 3, 1, "2", "0.5", "Escalated"),
+        ("publish-2", PUBLISHED, *JAN_1_TO_8, 3, 0, None, None, None),
+    ]
+
+
+def test_recording_a_report_publishes_nothing(store):
+    store.record_report(
+        *JAN_1_TO_8,
+        publish_run_id="publish-1",
+        outcome=FAILED,
+        report=QualityReport(
+            row_count=0,
+            failures={"interval_has_no_rows": 1},
+            null_rates={},
+            new_statuses=[],
+            rejected=0,
+        ),
+    )
+
+    assert query(
+        store, "select count(*) from information_schema.schemata where schema_name = 'odp'"
+    ) == [(0,)]

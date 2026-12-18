@@ -40,6 +40,12 @@ intermediate:
   rejects_table: rejects
   write_mode: overwrite_interval
 
+audit:
+  storage: duckdb
+  schema: audit
+  table: quality_reports
+  write_mode: append
+
 output_port:
   storage: duckdb
   schema: odp
@@ -93,16 +99,13 @@ output_port:
       nullable: true
 
 quality:
-  # Enforced by build-intermediate: these rows go to intermediate.rejects.
   reject_missing_request_id: true
   reject_unparseable_created_at: true
-  # Enforced by the publish-product gate: a failure stops the publish.
   gate_fails_on:
     - interval_has_no_rows
     - missing_request_id_or_created_at
     - duplicate_request_id
     - coordinates_out_of_range
-  # Reported by publish-product, never enforced.
   allow_null_closed_at: true
   allow_null_coordinates: true
   report_null_rates: true

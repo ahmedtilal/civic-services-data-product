@@ -14,11 +14,13 @@ Consumers read `odp.civic_service_requests`. A view defined directly over `inter
 - **Everything else is reported, not enforced.** Row count, the null rate of `closed_at`, `latitude` and `longitude`, the number of rejects recorded for the interval, and status values not yet in the snapshot. The contract treats status as open-ended, so a new value is surfaced for review and never rejected.
 - **No row-count floor.** Part 4 deferred this question here. Any minimum would be an invented number, so the gate has none. An operator can compare the reported count with earlier runs.
 - **Reports carry counts, never rows.** A failed check says how many rows broke a rule, so source payloads stay out of logs and messages.
+- **Every report is kept.** Each publish attempt adds one row to `audit.quality_reports`: run ID, interval, outcome (`published` or `failed`), time, row count, rejects, failures, null rates, and new statuses. A failed gate is recorded before the run stops, in its own commit, so the rollback cannot discard it. The table is in its own `audit` schema, outside the consumer contract, and is only ever added to ([ADR 0004](0004-name-the-schemas-after-the-ports.md)).
 
 ## Consequences
 
 - Intermediate can be rebuilt freely. Consumers see a change only after `publish-product` passes for that interval.
 - The snapshot holds a second copy of the published rows. At local scale that is acceptable; part 6 revisits it for BigQuery.
 - A rejected build leaves the last good interval published, which is also what a consumer sees while a bad interval waits for a fix.
-- An interval that was never built fails the gate as empty. It is not published as zero rows.
+- An interval that was never built fails the gate as empty. It is not published as zero rows, and the failed attempt is still recorded.
+- The audit table is the product's first history. [ADR 0002](0002-intermediate-overwrites-the-interval.md) says the intermediate layer keeps none; this table keeps the quality outcome of every publish, one small row per run, so an operator can compare counts and null rates over time. The record is written in a separate commit from the publish, so a crash between the two can leave published rows with no report.
 - The first publish of a status value reports it as new once. A republish of the same interval no longer reports it.

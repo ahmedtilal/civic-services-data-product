@@ -1,9 +1,8 @@
-from dataclasses import dataclass
-
 import polars as pl
 
 from civic_service_requests.pipelines.publish_product.context import PublishProductContext
 from civic_service_requests.pipelines.publish_product.read import IntermediateBatch
+from civic_service_requests.quality_report import QualityReport
 
 INTERVAL_HAS_NO_ROWS = "interval_has_no_rows"
 MISSING_REQUIRED_FIELD = "missing_request_id_or_created_at"
@@ -11,21 +10,6 @@ DUPLICATE_REQUEST_ID = "duplicate_request_id"
 COORDINATES_OUT_OF_RANGE = "coordinates_out_of_range"
 
 REPORTED_NULL_FIELDS = ("closed_at", "latitude", "longitude")
-
-
-@dataclass(frozen=True)
-class QualityReport:
-    """Counts only. A failure names a rule and how many rows broke it, never a row."""
-
-    row_count: int
-    failures: dict[str, int]
-    null_rates: dict[str, float]
-    new_statuses: list[str]
-    rejected: int
-
-    @property
-    def passed(self) -> bool:
-        return not self.failures
 
 
 def _failures(rows: pl.DataFrame) -> dict[str, int]:

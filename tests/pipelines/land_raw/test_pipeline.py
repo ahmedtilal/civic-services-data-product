@@ -3,6 +3,7 @@ from pathlib import Path
 import httpx
 import pytest
 from masoora import StepExecutionError
+from masoora.testing import make_pipeline_fixture
 
 from civic_service_requests.pipelines.land_raw import LandRawContext, build_pipeline, run
 from civic_service_requests.pipelines.land_raw.pipeline import (
@@ -22,15 +23,15 @@ def _refuse(request: httpx.Request) -> httpx.Response:
     raise AssertionError("the wiring tests must not call the source")
 
 
-# make_pipeline_fixture has no scope option, so this runs the testable pipeline itself, once.
-@pytest.fixture(scope="module")
-def wired():
-    pipeline = build_pipeline(
+wired = make_pipeline_fixture(
+    build_pipeline(
         NycOpenDataSource(client=httpx.Client(transport=httpx.MockTransport(_refuse))),
         LocalRawStore(Path("never-written")),
-    )
-    testable = pipeline.to_testable(reads={PAGES: FETCHED, SOURCE_COUNT: 7})
-    return testable.run(LandRawContext())
+    ),
+    LandRawContext,
+    reads={PAGES: FETCHED, SOURCE_COUNT: 7},
+    scope="module",
+)
 
 
 def test_summary_is_built_from_the_fetched_pages(wired):

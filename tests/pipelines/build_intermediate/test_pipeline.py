@@ -4,6 +4,7 @@ import duckdb
 import polars as pl
 import pytest
 from masoora import StepExecutionError
+from masoora.testing import make_pipeline_fixture
 
 from civic_service_requests.intermediate_store import DuckDbIntermediateStore
 from civic_service_requests.pipelines import land_raw
@@ -26,13 +27,14 @@ RAW = RawRun(
 )
 
 
-# make_pipeline_fixture has no scope option, so this runs the testable pipeline itself, once.
-@pytest.fixture(scope="module")
-def wired():
-    pipeline = build_pipeline(
+wired = make_pipeline_fixture(
+    build_pipeline(
         LocalRawStore(Path("never-read")), DuckDbIntermediateStore(Path("never-written"))
-    )
-    return pipeline.to_testable(reads={RAW_RUN: RAW}).run(BuildIntermediateContext())
+    ),
+    BuildIntermediateContext,
+    reads={RAW_RUN: RAW},
+    scope="module",
+)
 
 
 def test_pages_are_normalized_into_accepted_rows_and_rejects(wired):

@@ -5,6 +5,7 @@ import duckdb
 import polars as pl
 import pytest
 from masoora import StepExecutionError
+from masoora.testing import make_pipeline_fixture
 
 from civic_service_requests.contract import CONTRACT_SCHEMA
 from civic_service_requests.intermediate_store import DuckDbIntermediateStore
@@ -44,13 +45,14 @@ STAGED = IntermediateBatch(
 )
 
 
-# make_pipeline_fixture has no scope option, so this runs the testable pipeline itself, once.
-@pytest.fixture(scope="module")
-def wired():
-    pipeline = build_pipeline(
+wired = make_pipeline_fixture(
+    build_pipeline(
         DuckDbIntermediateStore(Path("never-read")), DuckDbProductStore(Path("never-written"))
-    )
-    return pipeline.to_testable(reads={INTERMEDIATE_BATCH: STAGED}).run(PublishProductContext())
+    ),
+    PublishProductContext,
+    reads={INTERMEDIATE_BATCH: STAGED},
+    scope="module",
+)
 
 
 def test_the_staged_interval_is_checked_into_a_report(wired):
@@ -120,15 +122,32 @@ def test_a_failed_gate_leaves_the_published_data_in_place(intermediate, products
     assert isinstance(stopped.value.original, QualityCheckFailed)
     assert stopped.value.original.report.failures == {COORDINATES_OUT_OF_RANGE: 1}
     assert published(products, VIEW_ROWS) == [("1", "Open")]
+    assert published(
+        products, "select outcome from audit.quality_reports order by recorded_at"
+    ) == [
+        ("published",),
+        ("failed",),
+    ]
 
 
-def test_an_interval_that_was_never_built_stops_and_publishes_nothing(intermediate, products):
+def test_an_interval_that_was_never_built_stops_publishes_nothing_and_is_recorded(
+    intermediate, products
+):
     with pytest.raises(StepExecutionError) as stopped:
         run(PublishProductContext(), intermediate, products)
 
     assert isinstance(stopped.value.original, QualityCheckFailed)
     assert stopped.value.original.report.failures == {INTERVAL_HAS_NO_ROWS: 1}
-    assert not products.path.exists()
+    assert (
+        published(
+            products,
+            "select schema_name from information_schema.schemata where schema_name = 'odp'",
+        )
+        == []
+    )
+    assert published(
+        products, "select outcome, failures ->> 'interval_has_no_rows' from audit.quality_reports"
+    ) == [("failed", "1")]
 
 
 def test_logs_carry_run_facts_but_no_row_payloads(intermediate, products, caplog):

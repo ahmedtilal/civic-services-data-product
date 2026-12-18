@@ -1,3 +1,4 @@
+import json
 import tempfile
 from dataclasses import dataclass
 from datetime import date
@@ -7,33 +8,13 @@ from typing import Protocol
 import duckdb
 import polars as pl
 
-from civic_service_requests.contract import CONTRACT_COLUMNS
+from civic_service_requests.quality_report import QualityReport
+from civic_service_requests.sql_files import load_sql
 
-SNAPSHOT_TABLE = "odp.service_requests_published"
+PUBLISHED = "published"
+FAILED = "failed"
 
-_CREATE_STATEMENTS = (
-    "CREATE SCHEMA IF NOT EXISTS odp",
-    f"""
-    CREATE TABLE IF NOT EXISTS {SNAPSHOT_TABLE} (
-        request_id VARCHAR PRIMARY KEY,
-        created_at TIMESTAMP NOT NULL,
-        closed_at TIMESTAMP,
-        agency_code VARCHAR,
-        problem_category VARCHAR,
-        problem_detail VARCHAR,
-        status VARCHAR,
-        borough VARCHAR,
-        latitude DOUBLE,
-        longitude DOUBLE,
-        publish_run_id VARCHAR NOT NULL
-    )
-    """,
-    # The explicit column list keeps processing columns out of the contract.
-    f"""
-    CREATE OR REPLACE VIEW odp.civic_service_requests AS
-    SELECT {CONTRACT_COLUMNS} FROM {SNAPSHOT_TABLE}
-    """,
-)
+_CREATE_ODP = ("create_schema", "create_snapshot", "create_view")
 
 
 @dataclass(frozen=True)
@@ -56,6 +37,25 @@ class ProductStore(Protocol):
         """
         ...
 
+    def record_report(
+        self,
+        window_start: date,
+        window_end: date,
+        *,
+        publish_run_id: str,
+        outcome: str,
+        report: QualityReport,
+    ) -> None:
+        """Keep the quality report of one publish attempt, whether it published or failed.
+
+        Reports are only ever added, so they hold the history of every attempt.
+        """
+        ...
+
+
+def _sql(directory: str, name: str) -> str:
+    return load_sql(directory, name)
+
 
 class DuckDbProductStore:
     def __init__(self, path: Path) -> None:
@@ -66,9 +66,7 @@ class DuckDbProductStore:
             return []
         with duckdb.connect(str(self.path), read_only=True) as con:
             try:
-                found = con.execute(
-                    f"SELECT DISTINCT status FROM {SNAPSHOT_TABLE} WHERE status IS NOT NULL"
-                ).fetchall()
+                found = con.execute(_sql("odp", "published_statuses")).fetchall()
             except duckdb.CatalogException:
                 return []
         return [status for (status,) in found]
@@ -77,6 +75,7 @@ class DuckDbProductStore:
         self, window_start: date, window_end: date, *, publish_run_id: str, rows: pl.DataFrame
     ) -> ReplaceResult:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        bounds = {"window_start": window_start, "window_end": window_end}
         with (
             tempfile.TemporaryDirectory() as scratch,
             duckdb.connect(str(self.path)) as con,
@@ -87,39 +86,45 @@ class DuckDbProductStore:
             con.begin()
             try:
                 # DDL is transactional in DuckDB, so a first publish that fails leaves no view.
-                for statement in _CREATE_STATEMENTS:
-                    con.execute(statement)
-                row = con.execute(
-                    f"SELECT count(*) FROM {SNAPSHOT_TABLE} "
-                    "WHERE created_at >= ? AND created_at < ?",
-                    [window_start, window_end],
-                ).fetchone()
-                deleted = row[0] if row else 0
+                for statement in _CREATE_ODP:
+                    con.execute(_sql("odp", statement))
+                counted = con.execute(_sql("odp", "count_window"), bounds).fetchone()
+                deleted = counted[0] if counted else 0
+                con.execute(_sql("odp", "delete_window"), bounds)
                 con.execute(
-                    f"DELETE FROM {SNAPSHOT_TABLE} WHERE created_at >= ? AND created_at < ?",
-                    [window_start, window_end],
-                )
-                # Upsert, so a request that moved here from another interval stays unique.
-                con.execute(
-                    f"""
-                    INSERT INTO {SNAPSHOT_TABLE}
-                    SELECT {CONTRACT_COLUMNS}, ? FROM read_parquet(?)
-                    ON CONFLICT (request_id) DO UPDATE SET
-                        created_at = excluded.created_at,
-                        closed_at = excluded.closed_at,
-                        agency_code = excluded.agency_code,
-                        problem_category = excluded.problem_category,
-                        problem_detail = excluded.problem_detail,
-                        status = excluded.status,
-                        borough = excluded.borough,
-                        latitude = excluded.latitude,
-                        longitude = excluded.longitude,
-                        publish_run_id = excluded.publish_run_id
-                    """,
-                    [publish_run_id, str(rows_file)],
+                    _sql("odp", "upsert_window"),
+                    {"publish_run_id": publish_run_id, "rows_file": str(rows_file)},
                 )
             except BaseException:
                 con.rollback()
                 raise
             con.commit()
         return ReplaceResult(deleted=deleted, inserted=rows.height)
+
+    def record_report(
+        self,
+        window_start: date,
+        window_end: date,
+        *,
+        publish_run_id: str,
+        outcome: str,
+        report: QualityReport,
+    ) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with duckdb.connect(str(self.path)) as con:
+            con.execute(_sql("audit", "create_schema"))
+            con.execute(_sql("audit", "create_quality_reports"))
+            con.execute(
+                _sql("audit", "insert_quality_report"),
+                {
+                    "publish_run_id": publish_run_id,
+                    "window_start": window_start,
+                    "window_end": window_end,
+                    "outcome": outcome,
+                    "row_count": report.row_count,
+                    "rejected": report.rejected,
+                    "failures": json.dumps(report.failures),
+                    "null_rates": json.dumps(report.null_rates),
+                    "new_statuses": json.dumps(report.new_statuses),
+                },
+            )

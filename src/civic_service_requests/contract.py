@@ -13,4 +13,3 @@ CONTRACT_SCHEMA = {
     "latitude": pl.Float64,
     "longitude": pl.Float64,
 }
-CONTRACT_COLUMNS = ", ".join(CONTRACT_SCHEMA)

@@ -66,7 +66,7 @@ dev = [
 requires-dist = [
     { name = "duckdb", specifier = "==2.0.1" },
     { name = "httpx", specifier = "==0.28.1" },
-    { name = "masoora", specifier = "==0.3.0" },
+    { name = "masoora", specifier = "==0.4.0" },
     { name = "polars", specifier = "==2.1.0" },
     { name = "pydantic", specifier = "==2.14.1" },
     { name = "typer", specifier = "==0.27.3" },
@@ -172,14 +172,14 @@ wheels = [
 
 [[package]]
 name = "masoora"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/8d/3c7dfa75c641663490af1d6a4032d133f4b0198e04d70c7f42ebbd70291a/masoora-0.3.0.tar.gz", hash = "sha256:8bd3eab3a4802e742e0ccbce14cf2d0457e450797b584530d7b585549460ad04", size = 14422, upload-time = "2026-08-15T19:34:45.715Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/4e/c333e879d1278a820e2a25a42e90bc4b837e8cda04f0d434855868a6f039/masoora-0.4.0.tar.gz", hash = "sha256:428a69b7844753da03d7147aaf1322f963af86ecd0bae73521a605b3b61e44e6", size = 15455, upload-time = "2026-11-27T00:53:47.377Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/29/f3/0e5b6feb850b413865cf893109306e2727d55a102d403c5a28de21786efc/masoora-0.3.0-py3-none-any.whl", hash = "sha256:8d1fbfbcae5f534609899c50b3a13caf73fb0e29830fa79ebfb3ec18a3af60e3", size = 17458, upload-time = "2026-08-15T19:34:44.357Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/35/ea4927f4cb588d938ca61a0d55f1fa5c50ea3de96fcf24763548efcd655d/masoora-0.4.0-py3-none-any.whl", hash = "sha256:28298e1bda1cd64556b74f46b86aeeb9ccfaadca29a48cafc82c80fb4c927c90", size = 17808, upload-time = "2026-11-27T00:53:46.125Z" },
 ]
 
 [[package]]

@@ -45,6 +45,7 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 - `publish-product` takes the same interval as `build-intermediate` (`--start`, exclusive `--end`). It publishes only if the gate passes, and a failure leaves the earlier published rows and the view unchanged. An interval with no staged rows fails; it is never published as empty.
 - The gate fails only on the rules in ADR 0003. Null rates, the reject count, row count, and new status values are reported, never enforced. Do not add a row-count floor or other invented threshold; the coordinate limits are geographic bounds.
 - Quality reports and logs hold counts, never row content. Keep the gate checks pure Polars functions of the staged rows.
+- Every publish attempt, passed or failed, adds one row to `audit.quality_reports`. Rows in the `audit` schema are only ever added, never replaced or deleted, and the schema stays out of `odp`.
 
 Later parts add these rules to this file as the matching code lands:
 
@@ -55,6 +56,7 @@ Later parts add these rules to this file as the matching code lands:
 
 - Keep the installable package under `src/civic_service_requests/`; keep the Typer CLI thin.
 - Each pipeline is a package, `pipelines/<name>/`: `context.py`, `read.py`, `transform.py`, `write.py` for its steps, and `pipeline.py` with `build_pipeline` and `run`. Add `transform.py` only when there is a transform. Code shared by pipelines (manifest, raw store, source) sits at the package root. Other code imports a pipeline through its `__init__.py`; the CLI may also import its default constants from `context.py`, or from `batch.py` for the window and run ID shared by every pipeline's context.
+- SQL that a store runs lives in `src/civic_service_requests/sql/<schema>/<statement>.sql`, loaded with `load_sql`, with DuckDB named parameters (`$name`). Do not build SQL from strings in Python; a path or identifier cannot be a parameter, so pass data through Parquet files, as the stores do.
 - Read [the coding standards](CODING_STANDARDS.md) before writing or reviewing Python or tests.
 - Use Pydantic at command and pipeline boundaries.
 - The project is local first. Do not add cloud dependencies, credentials, or infrastructure before part 6.
