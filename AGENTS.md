@@ -10,7 +10,7 @@ Use the full product ID `civic_service_requests`. The first source is the NYC Op
 
 Each part of the series is a branch, and a branch is the previous one plus one squashed commit. See [the roadmap](docs/roadmap.md) for the list. This file describes the branch it is on: update it in the same commit that changes what the branch contains, and do not describe code or infrastructure that a later branch adds.
 
-**Current branch: `part-06-deploy-to-gcp` (article 7).** It adds a Google Cloud backend behind the same store interfaces: `--backend gcp` on `land-raw`, `build-intermediate` and `publish-product` uses a Cloud Storage raw bucket and BigQuery datasets in `europe-west2` ([ADR 0005](docs/adr/0005-replace-intervals-in-bigquery-with-a-transaction.md)), `infra/` holds the Terraform, the `Dockerfile` builds the CLI image, and GitHub Actions plans and applies the Terraform and publishes a version-tagged image when the version is bumped. Local files and DuckDB stay the default. It builds on `civic-data publish-product` ([ADR 0003](docs/adr/0003-publish-a-gated-snapshot.md)), `build-intermediate` ([ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md)) and `land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)).
+**Current branch: `part-07-schedule-observe` (article 8).** It adds `civic-data run-daily`, a Cloud Run Job and Cloud Scheduler trigger in `infra/modules/job`, and structured run logs ([ADR 0007](docs/adr/0007-run-daily-rolls-a-window.md), [operations](docs/operations.md)). Part 6 added a Google Cloud backend behind the same store interfaces: `--backend gcp` on `land-raw`, `build-intermediate` and `publish-product` uses a Cloud Storage raw bucket and BigQuery datasets in `europe-west2` ([ADR 0005](docs/adr/0005-replace-intervals-in-bigquery-with-a-transaction.md)), `infra/` holds the Terraform, the `Dockerfile` builds the CLI image, and GitHub Actions plans and applies the Terraform and publishes a version-tagged image when the version is bumped. Local files and DuckDB stay the default. It builds on `civic-data publish-product` ([ADR 0003](docs/adr/0003-publish-a-gated-snapshot.md)), `build-intermediate` ([ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md)) and `land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)).
 
 - The exploration notebook (`notebooks/nyc_311_exploration.py`) still declares its own pinned dependencies and writes nothing.
 - Record measured source numbers with the date and a note that they are point-in-time. Never record an estimate as a measurement. Tests must not depend on live source numbers.
@@ -61,9 +61,12 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 - The version lives only in `pyproject.toml`. A change that users could notice adds a line under `[Unreleased]` in `CHANGELOG.md`; a release moves it under the new version and bumps the version in the same pull request ([ADR 0006](docs/adr/0006-deploy-and-release-from-github-actions.md)). Never tag a release or push an image by hand.
 - Workflows use Workload Identity Federation and repository variables, never keys or secrets, and pin actions by commit SHA. Terraform is applied by `terraform.yml` only after approval of the `production` environment; the first apply of a new project is manual.
 
-Later parts add these rules to this file as the matching code lands:
+### Scheduling and observability rules
 
-- **Part 7**: scheduling, logging fields, and alerts.
+- `run-daily` calls the three pipelines' `run` functions in process, never the CLI, and stops at the first failing stage with `DailyRunFailed` naming it. The window is `--lookback-days` before `--as-of` (default today in New York), end exclusive.
+- The lookback (`DEFAULT_LOOKBACK_DAYS`), the schedule and the job timeout are unmeasured placeholders. Do not call them measured, and do not publish a freshness SLA, until the source's update times and revision lag are measured, with dates, as point-in-time numbers.
+- Every stage logs through `log_run` in `run_log.py`: stage, run ID, bounds, outcome, counts, duration. Counts and exception class names only, never row content or exception messages from the source. `CIVIC_LOG_FORMAT=json` selects the JSON format that Cloud Logging reads.
+- The Cloud Run Job has one task and no retry. Scheduler retries only a failed start. There are no alerts in this part.
 
 ## Architecture constraints
 

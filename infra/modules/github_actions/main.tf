@@ -7,9 +7,12 @@ locals {
   deployer_roles = [
     "roles/artifactregistry.admin",
     "roles/bigquery.admin",
+    "roles/cloudscheduler.admin",
     "roles/iam.serviceAccountAdmin",
     "roles/iam.workloadIdentityPoolAdmin",
+    "roles/iam.serviceAccountUser",
     "roles/resourcemanager.projectIamAdmin",
+    "roles/run.admin",
     "roles/serviceusage.serviceUsageAdmin",
     "roles/storage.admin",
   ]

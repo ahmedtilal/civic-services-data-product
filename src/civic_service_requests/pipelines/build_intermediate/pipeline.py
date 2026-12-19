@@ -13,9 +13,11 @@ from civic_service_requests.pipelines.build_intermediate.transform import (
 )
 from civic_service_requests.pipelines.build_intermediate.write import make_overwrite_window
 from civic_service_requests.raw_store import RawStore
+from civic_service_requests.run_log import log_run
 
 RAW_RUN = "raw_run"
 NORMALIZED = "normalized"
+STAGE = "build-intermediate"
 
 logger = logging.getLogger(__name__)
 
@@ -49,18 +51,18 @@ def run(
     Logs run facts, never row payloads. Raises StepExecutionError if the build stops; intermediate
     then keeps its previous rows for the window.
     """
-    bounds = f"{context.window_start}..{context.window_end}"
-    logger.info("run_id=%s bounds=%s started", context.run_id, bounds)
+    log_run(logger, STAGE, context, "started")
     began = time.monotonic()
     try:
         catalog = build_pipeline(raw, intermediate).run(context)
     except StepExecutionError as exc:
-        logger.error(
-            "run_id=%s bounds=%s outcome=failed error=%s duration=%.1fs",
-            context.run_id,
-            bounds,
-            type(exc.original).__name__,
+        log_run(
+            logger,
+            STAGE,
+            context,
+            "failed",
             time.monotonic() - began,
+            error=type(exc.original).__name__,
         )
         raise
     normalized: Normalized = catalog[NORMALIZED]
@@ -74,15 +76,15 @@ def run(
         },
         duplicates_dropped=normalized.duplicates_dropped,
     )
-    logger.info(
-        "run_id=%s bounds=%s outcome=complete source_run_id=%s accepted=%d rejected=%d "
-        "duplicates_dropped=%d duration=%.1fs",
-        context.run_id,
-        bounds,
-        summary.source_run_id,
-        summary.accepted,
-        summary.rejected,
-        summary.duplicates_dropped,
+    log_run(
+        logger,
+        STAGE,
+        context,
+        "complete",
         time.monotonic() - began,
+        source_run_id=summary.source_run_id,
+        accepted=summary.accepted,
+        rejected=summary.rejected,
+        duplicates_dropped=summary.duplicates_dropped,
     )
     return summary

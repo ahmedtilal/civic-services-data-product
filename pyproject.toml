@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "civic-service-requests"
-version = "0.1.0"
+version = "0.2.0"
 description = "A small, replayable NYC 311 data product."
 readme = "README.md"
 authors = [{ name = "Ahmed Osman" }]
@@ -18,6 +18,7 @@ dependencies = [
   "polars==2.1.0",
   "pydantic==2.14.1",
   "typer==0.27.3",
+  "tzdata==2026.6",
 ]
 
 [project.scripts]

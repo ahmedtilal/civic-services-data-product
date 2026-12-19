@@ -1,16 +1,22 @@
 """Command-line entry point for the Civic Service Requests project."""
 
-import logging
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 from masoora import StepExecutionError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from civic_service_requests import __version__
-from civic_service_requests.batch import DEFAULT_WINDOW_END, DEFAULT_WINDOW_START, BatchContext
+from civic_service_requests.batch import DEFAULT_WINDOW_END, DEFAULT_WINDOW_START
+from civic_service_requests.daily import (
+    DEFAULT_LOOKBACK_DAYS,
+    DailyOptions,
+    DailyRunFailed,
+    run_daily,
+    source_today,
+)
 from civic_service_requests.gcp import (
     DEFAULT_LOCATION,
     gcp_intermediate_store,
@@ -26,6 +32,7 @@ from civic_service_requests.pipelines import build_intermediate, land_raw, publi
 from civic_service_requests.pipelines.land_raw.context import DEFAULT_PAGE_SIZE, DEFAULT_RETRIES
 from civic_service_requests.product_store import DuckDbProductStore, ProductStore
 from civic_service_requests.raw_store import DEFAULT_RAW_DIR, LocalRawStore, RawStore
+from civic_service_requests.run_log import configure_logging
 from civic_service_requests.source import NycOpenDataSource
 
 app = typer.Typer(
@@ -40,7 +47,7 @@ def about() -> None:
     """Show the product and current implementation checkpoint."""
     typer.echo("Civic Service Requests (civic_service_requests)")
     typer.echo("Series: Build a Data Platform on a Budget")
-    typer.echo("Checkpoint: part 6, deploy to GCP")
+    typer.echo("Checkpoint: part 7, schedule and observe")
 
 
 @app.command()
@@ -49,9 +56,7 @@ def version() -> None:
     typer.echo(__version__)
 
 
-def _build_context[ContextT: BatchContext](
-    context_class: type[ContextT], **options: Any
-) -> ContextT:
+def _build_context[ContextT: BaseModel](context_class: type[ContextT], **options: Any) -> ContextT:
     """Validate options before any request, turning errors into a message and exit code 2."""
     try:
         return context_class(**options)
@@ -133,9 +138,7 @@ def land_raw_command(
     bucket: BucketOption = None,
 ) -> None:
     """Land one batch of NYC 311 source pages and a manifest in the raw store."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    # httpx logs each request URL at INFO; run logs carry only run facts.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    configure_logging()
     context = _build_context(
         land_raw.LandRawContext,
         window_start=start,
@@ -181,7 +184,7 @@ def build_intermediate_command(
     location: LocationOption = DEFAULT_LOCATION,
 ) -> None:
     """Overwrite one interval of intermediate from its latest complete raw run."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    configure_logging()
     context = _build_context(
         build_intermediate.BuildIntermediateContext, window_start=start, window_end=end
     )
@@ -222,7 +225,7 @@ def publish_product_command(
     location: LocationOption = DEFAULT_LOCATION,
 ) -> None:
     """Check one interval of intermediate and, if it passes, publish it to the output port."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    configure_logging()
     context = _build_context(
         publish_product.PublishProductContext, window_start=start, window_end=end
     )
@@ -244,6 +247,58 @@ def publish_product_command(
     )
     if report.new_statuses:
         typer.echo(f"New status values to review: {', '.join(report.new_statuses)}")
+
+
+@app.command("run-daily")
+def run_daily_command(
+    as_of: Annotated[
+        str | None,
+        typer.Option(
+            help="Today (YYYY-MM-DD); the window ends before it. Default: today in New York."
+        ),
+    ] = None,
+    lookback_days: Annotated[
+        int, typer.Option(help="Days before --as-of to land, build and publish again.")
+    ] = DEFAULT_LOOKBACK_DAYS,
+    page_size: Annotated[int, typer.Option(help="Rows per CSV page.")] = DEFAULT_PAGE_SIZE,
+    raw_dir: Annotated[Path, typer.Option(help="Local raw store root.")] = DEFAULT_RAW_DIR,
+    db_path: Annotated[
+        Path, typer.Option(help="DuckDB file holding intermediate and odp.")
+    ] = DEFAULT_DB_PATH,
+    backend: BackendOption = Backend.LOCAL,
+    project: ProjectOption = None,
+    bucket: BucketOption = None,
+    location: LocationOption = DEFAULT_LOCATION,
+) -> None:
+    """Land, build and publish a rolling window ending before today, stopping at the first failure."""
+    configure_logging()
+    options = _build_context(
+        DailyOptions,
+        as_of=as_of or source_today().isoformat(),
+        lookback_days=lookback_days,
+    )
+    raw_store = _raw_store(backend, raw_dir, project, bucket)
+    intermediate_store = _intermediate_store(backend, db_path, project, location)
+    product_store = _product_store(backend, db_path, project, location)
+    source = NycOpenDataSource()
+    try:
+        summary = run_daily(
+            as_of=options.as_of,
+            lookback_days=options.lookback_days,
+            source=source,
+            raw=raw_store,
+            intermediate=intermediate_store,
+            products=product_store,
+        )
+    except DailyRunFailed as exc:
+        typer.echo(f"Daily run failed at {exc.stage}: {exc.detail}", err=True)
+        raise typer.Exit(1) from exc
+    finally:
+        source.close()
+    typer.echo(
+        f"Daily run complete for {summary.window_start}..{summary.window_end}: "
+        f"{summary.published.published} rows published"
+    )
 
 
 def main() -> None:

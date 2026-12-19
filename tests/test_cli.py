@@ -1,6 +1,7 @@
 import logging
 import re
 
+import pytest
 from typer.testing import CliRunner
 
 from civic_service_requests import cli
@@ -147,3 +148,50 @@ def test_gcp_landing_writes_to_the_bucket_store_and_not_to_disk(monkeypatch, mak
     assert seen == {"project": "p", "bucket": "raw"}
     assert len(list((tmp_path / "bucket").iterdir())) == 1
     assert not (tmp_path / "data").exists()
+
+
+def invoke_daily(*args: str):
+    return CliRunner().invoke(cli.app, ["run-daily", *args])
+
+
+def test_daily_runs_every_stage_and_reports_the_window(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1, 2]))
+
+    result = invoke_daily(
+        "--as-of",
+        "2025-01-05",
+        "--lookback-days",
+        "3",
+        "--raw-dir",
+        str(tmp_path / "raw"),
+        "--db-path",
+        str(tmp_path / "c.duckdb"),
+    )
+
+    assert result.exit_code == 0
+    assert "Daily run complete for 2025-01-02..2025-01-05: 2 rows published" in result.output
+
+
+def test_daily_names_the_failed_stage_and_exits_1(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1], fail_pages={0: 1}))
+
+    result = invoke_daily(
+        "--as-of",
+        "2025-01-05",
+        "--raw-dir",
+        str(tmp_path / "raw"),
+        "--db-path",
+        str(tmp_path / "c.duckdb"),
+    )
+
+    assert result.exit_code == 1
+    assert "Daily run failed at land-raw: ConnectionError: boom" in result.output
+
+
+def test_daily_rejects_a_lookback_below_one_before_any_request(monkeypatch):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: pytest.fail("no request expected"))
+
+    result = invoke_daily("--lookback-days", "0")
+
+    assert result.exit_code == 2
+    assert "Invalid option lookback_days" in result.output

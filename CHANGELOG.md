@@ -6,6 +6,14 @@ A version bump in `pyproject.toml` is what publishes a release: the container im
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- `run-daily`: land, build and publish a rolling window ending before today (New York), stopping at the first failing stage.
+- Structured JSON logs when `CIVIC_LOG_FORMAT=json`, with run ID, bounds, outcome, counts and duration for every stage.
+- A Cloud Run Job and a Cloud Scheduler trigger in Terraform.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

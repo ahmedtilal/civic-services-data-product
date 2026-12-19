@@ -8,6 +8,11 @@ output "image_repository" {
   value       = "${var.region}-docker.pkg.dev/${var.project_id}/${module.registry.repository_id}"
 }
 
+output "daily_job" {
+  description = "Run it by hand with: gcloud run jobs execute <this> --region <region>."
+  value       = module.job.job_name
+}
+
 output "runtime_service_account" {
   value = module.iam.email
 }
