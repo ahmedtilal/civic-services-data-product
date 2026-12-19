@@ -10,7 +10,7 @@ Use the full product ID `civic_service_requests`. The first source is the NYC Op
 
 Each part of the series is a branch, and a branch is the previous one plus one squashed commit. See [the roadmap](docs/roadmap.md) for the list. This file describes the branch it is on: update it in the same commit that changes what the branch contains, and do not describe code or infrastructure that a later branch adds.
 
-**Current branch: `part-05-local-output-port` (article 6).** It adds `civic-data publish-product`, a Masoora pipeline that checks one interval of intermediate against a quality gate and replaces that interval in the published snapshot behind the `odp.civic_service_requests` view ([ADR 0003](docs/adr/0003-publish-a-gated-snapshot.md)). It builds on `civic-data build-intermediate`, which overwrites an interval of the DuckDB `intermediate` schema ([ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md)), and `civic-data land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)). There are no cloud resources yet.
+**Current branch: `part-06-deploy-to-gcp` (article 7).** It adds a Google Cloud backend behind the same store interfaces: `--backend gcp` on `land-raw`, `build-intermediate` and `publish-product` uses a Cloud Storage raw bucket and BigQuery datasets in `europe-west2` ([ADR 0005](docs/adr/0005-replace-intervals-in-bigquery-with-a-transaction.md)), `infra/` holds the Terraform, the `Dockerfile` builds the CLI image, and GitHub Actions plans and applies the Terraform and publishes a version-tagged image when the version is bumped. Local files and DuckDB stay the default. It builds on `civic-data publish-product` ([ADR 0003](docs/adr/0003-publish-a-gated-snapshot.md)), `build-intermediate` ([ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md)) and `land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)).
 
 - The exploration notebook (`notebooks/nyc_311_exploration.py`) still declares its own pinned dependencies and writes nothing.
 - Record measured source numbers with the date and a note that they are point-in-time. Never record an estimate as a measurement. Tests must not depend on live source numbers.
@@ -23,7 +23,7 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 
 ### Raw store, landing, and manifest rules
 
-- Storage sits behind the `RawStore` interface; `LocalRawStore` writes `data/raw/<run-id>/`. Manifest page paths are relative to the raw root. Do not add cloud code before part 6.
+- Storage sits behind the `RawStore` interface; `LocalRawStore` writes `data/raw/<run-id>/` and `GcsRawStore` writes `<run-id>/` in the raw bucket. Manifest page paths are relative to the raw root.
 - Keep pages byte-for-byte as received. Never rewrite, reformat, or delete a page.
 - Write the manifest last and atomically. Its presence is the only thing that makes a run complete; incomplete runs are kept and ignored, never cleaned up or resumed.
 - Reruns create a new run ID and new files; never overwrite an earlier run. Downstream reads the latest complete run for a batch.
@@ -47,9 +47,22 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 - Quality reports and logs hold counts, never row content. Keep the gate checks pure Polars functions of the staged rows.
 - Every publish attempt, passed or failed, adds one row to `audit.quality_reports`. Rows in the `audit` schema are only ever added, never replaced or deleted, and the schema stays out of `odp`.
 
+### Google Cloud rules
+
+- Everything lives in `europe-west2`. Dataset names come from [ADR 0004](docs/adr/0004-name-the-schemas-after-the-ports.md) and are fixed in the BigQuery SQL files and in `infra/modules/warehouse`; change both together.
+- Cloud code sits behind the store interfaces. The BigQuery stores use the `Warehouse` interface and SQL files under `sql/bigquery/<dataset>/`; the CLI is the only place that picks a backend, and cloud libraries load only inside `gcp.py` functions, so `--help` and the local backend need no credentials.
+- BigQuery SQL lives in `sql/bigquery/<dataset>/<statement>.sql` and uses `@name` parameters (DuckDB's are `$name`). Load data through Parquet load jobs, not strings.
+- Use Application Default Credentials. Never add service-account key files, tokens or a real project ID; the project, bucket and location come from options or `CIVIC_GCP_PROJECT`, `CIVIC_RAW_BUCKET` and `CIVIC_GCP_LOCATION`.
+- Terraform state is remote: the state bucket name is passed with `-backend-config` and is never committed. `*.tfvars` and state stay ignored. The runtime service account gets the narrowest roles at bucket or dataset level and has no key. Run `make infra-check` after changing `infra/`; a maintainer reviews `terraform plan`.
+- The cloud stores are not tested against BigQuery in CI. Say so when reporting; compare a bounded cloud batch with the local result.
+
+### Release and deployment rules
+
+- The version lives only in `pyproject.toml`. A change that users could notice adds a line under `[Unreleased]` in `CHANGELOG.md`; a release moves it under the new version and bumps the version in the same pull request ([ADR 0006](docs/adr/0006-deploy-and-release-from-github-actions.md)). Never tag a release or push an image by hand.
+- Workflows use Workload Identity Federation and repository variables, never keys or secrets, and pin actions by commit SHA. Terraform is applied by `terraform.yml` only after approval of the `production` environment; the first apply of a new project is manual.
+
 Later parts add these rules to this file as the matching code lands:
 
-- **Part 6**: Google Cloud, Terraform, `europe-west2`, and credential rules.
 - **Part 7**: scheduling, logging fields, and alerts.
 
 ## Architecture constraints
@@ -59,7 +72,7 @@ Later parts add these rules to this file as the matching code lands:
 - SQL that a store runs lives in `src/civic_service_requests/sql/<schema>/<statement>.sql`, loaded with `load_sql`, with DuckDB named parameters (`$name`). Do not build SQL from strings in Python; a path or identifier cannot be a parameter, so pass data through Parquet files, as the stores do.
 - Read [the coding standards](CODING_STANDARDS.md) before writing or reviewing Python or tests.
 - Use Pydantic at command and pipeline boundaries.
-- The project is local first. Do not add cloud dependencies, credentials, or infrastructure before part 6.
+- The project is local first: the local backend is the default and needs no cloud account. Cloud dependencies and infrastructure belong to part 6 and later.
 - Keep consumer-facing output separate from raw files and internal intermediate data.
 - Make writes safe to retry. The live NYC source can change older rows, so never imply that created-date filtering alone gives a freshness guarantee.
 - Do not publish a freshness SLA until source changes and schedule behavior have been measured.

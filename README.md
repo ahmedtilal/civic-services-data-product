@@ -8,7 +8,7 @@ The project is local first. It starts with the product boundary, a versioned Pyt
 
 Each part of the series is a branch. A branch is the previous branch plus one commit, so the diff between neighbouring branches is the change its article describes. See the [series roadmap](docs/roadmap.md) for the full list.
 
-You are on `part-05-local-output-port`, which covers article 6.
+You are on `part-06-deploy-to-gcp`, which covers article 7.
 
 ## Quick start
 
@@ -69,6 +69,22 @@ import duckdb
 with duckdb.connect("data/civic.duckdb", read_only=True) as con:
     con.sql(open("queries/requests_by_month_and_borough.sql").read()).show()
 ```
+
+## Deploy to Google Cloud
+
+The same three commands run against Google Cloud with `--backend gcp`: raw pages and manifests go to a Cloud Storage bucket, and the intermediate layer, the output port and the quality reports are BigQuery datasets in `europe-west2`. The local backend stays the default.
+
+```sh
+export CIVIC_GCP_PROJECT=your-project-id
+export CIVIC_RAW_BUCKET=your-project-id-civic-raw
+uv run --locked civic-data land-raw --backend gcp --end 2025-01-03
+uv run --locked civic-data build-intermediate --backend gcp --end 2025-01-03
+uv run --locked civic-data publish-product --backend gcp --end 2025-01-03
+```
+
+The commands use your Application Default Credentials (`gcloud auth application-default login`); no key file is needed. [infra/README.md](infra/README.md) creates the project resources with Terraform, from a remote state bucket you create once, and explains the service account. Build the CLI image with `docker build -t civic-data .`. No project ID, key or Terraform state is committed. See [ADR 0005](docs/adr/0005-replace-intervals-in-bigquery-with-a-transaction.md).
+
+Infrastructure changes are planned in pull requests and applied by GitHub Actions after approval, and the CLI image is pushed to Artifact Registry, tagged with the version, when the version in `pyproject.toml` is bumped. See [Releasing](docs/development.md#releasing) and [CHANGELOG.md](CHANGELOG.md).
 
 Use `make check` to run Ruff lint and formatting checks, Pyrefly type checks, and the tests. See [Development](docs/development.md) for the full workflow.
 

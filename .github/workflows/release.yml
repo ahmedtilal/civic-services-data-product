@@ -1,0 +1,86 @@
+name: release
+
+# A version bump in pyproject.toml publishes a release: the image is tagged with the version and
+# a GitHub release carries the changelog entry. A push that leaves the version alone does nothing.
+on:
+  push:
+    branches: [master]
+    paths: [pyproject.toml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      REGISTRY: ${{ vars.GCP_REGION || 'europe-west2' }}-docker.pkg.dev
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+      - id: version
+        run: |
+          version="$(uv version --short)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if git rev-parse --verify --quiet "refs/tags/v${version}" > /dev/null; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "Version ${version} is already released; nothing to do."
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check the code
+        if: steps.version.outputs.released == 'false'
+        run: |
+          uv python install
+          uv sync --locked
+          make check
+      - name: Take the release notes from the changelog
+        if: steps.version.outputs.released == 'false'
+        run: |
+          awk -v v="${{ steps.version.outputs.version }}" '
+            $0 ~ "^## \\[" v "\\]" { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no entry for ${{ steps.version.outputs.version }}" >&2
+            exit 1
+          fi
+      - if: steps.version.outputs.released == 'false'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_PUBLISHER_SERVICE_ACCOUNT }}
+      - name: Build and push the image
+        if: steps.version.outputs.released == 'false'
+        run: |
+          image="${REGISTRY}/${{ vars.GCP_PROJECT_ID }}/civic-data/civic-data:${{ steps.version.outputs.version }}"
+          gcloud auth configure-docker "${REGISTRY}" --quiet
+          # A rerun after a failed release step must not try to overwrite the immutable tag.
+          if docker manifest inspect "${image}" > /dev/null 2>&1; then
+            echo "${image} already exists; not pushing it again."
+          else
+            docker build --tag "${image}" .
+            docker push "${image}"
+          fi
+      - name: Create the release
+        if: steps.version.outputs.released == 'false'
+        run: |
+          gh release create "v${{ steps.version.outputs.version }}" \
+            --target "${GITHUB_SHA}" \
+            --title "v${{ steps.version.outputs.version }}" \
+            --notes-file notes.md

@@ -16,7 +16,20 @@ make sync
 make hooks
 ```
 
-No cloud account or credentials are needed until part 6, which adds the Google Cloud setup.
+No cloud account or credentials are needed for the local backend. The Google Cloud backend and its Terraform are described in [infra/README.md](../infra/README.md); `make infra-check` needs the Terraform CLI.
+
+## Releasing
+
+The version in `pyproject.toml` is the only version. A merge to `master` that changes it publishes a release: the image is tagged with the version and the changelog entry becomes the release notes. Other changes publish nothing ([ADR 0006](adr/0006-deploy-and-release-from-github-actions.md)).
+
+To release:
+
+1. Move the `[Unreleased]` entries in [CHANGELOG.md](../CHANGELOG.md) under a new `## [x.y.z] - YYYY-MM-DD` heading.
+2. Run `uv version x.y.z`, which updates `pyproject.toml` and `uv.lock`.
+3. Run `make check`; a test fails if the version has no changelog entry.
+4. Open a pull request. The release runs when it merges.
+
+Use [Semantic Versioning](https://semver.org/): a breaking change to a command, an option or the output contract is a major version; a new command or option is minor; a fix is a patch.
 
 ## Notebook
 
