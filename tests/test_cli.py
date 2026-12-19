@@ -4,6 +4,7 @@ import re
 from typer.testing import CliRunner
 
 from civic_service_requests import cli
+from civic_service_requests.raw_store import LocalRawStore
 
 
 def invoke(*args: str):
@@ -108,3 +109,41 @@ def test_publish_reports_how_many_rows_were_published(monkeypatch, make_source, 
 
     assert result.exit_code == 0
     assert "2 rows published" in result.output
+
+
+def test_gcp_landing_needs_a_bucket_and_says_which_option_is_missing(monkeypatch):
+    monkeypatch.delenv("CIVIC_RAW_BUCKET", raising=False)
+
+    result = invoke("--backend", "gcp")
+
+    assert result.exit_code == 2
+    assert "--bucket" in result.output
+
+
+def test_gcp_build_and_publish_need_a_project(monkeypatch):
+    monkeypatch.delenv("CIVIC_GCP_PROJECT", raising=False)
+
+    built = invoke_build("--backend", "gcp", "--bucket", "raw")
+    published = invoke_publish("--backend", "gcp")
+
+    assert (built.exit_code, published.exit_code) == (2, 2)
+    assert "--project" in built.output and "--project" in published.output
+
+
+def test_gcp_landing_writes_to_the_bucket_store_and_not_to_disk(monkeypatch, make_source, tmp_path):
+    seen = {}
+
+    def fake_raw_store(project, bucket):
+        seen.update(project=project, bucket=bucket)
+        return LocalRawStore(tmp_path / "bucket")
+
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1]))
+    monkeypatch.setattr(cli, "gcp_raw_store", fake_raw_store)
+    monkeypatch.chdir(tmp_path)
+
+    result = invoke("--backend", "gcp", "--bucket", "raw", "--project", "p")
+
+    assert result.exit_code == 0
+    assert seen == {"project": "p", "bucket": "raw"}
+    assert len(list((tmp_path / "bucket").iterdir())) == 1
+    assert not (tmp_path / "data").exists()

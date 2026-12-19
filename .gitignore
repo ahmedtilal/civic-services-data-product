@@ -24,6 +24,7 @@ application_default_credentials.json
 **/.terraform/
 **/*.tfstate
 **/*.tfstate.*
+**/*.tfplan
 **/*.tfvars
 !**/*.tfvars.example
 crash.log

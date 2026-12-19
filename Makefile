@@ -1,6 +1,6 @@
 UV ?= uv
 
-.PHONY: help sync run lint format format-check typecheck test check hooks clean
+.PHONY: help sync run lint format format-check typecheck test check infra-check hooks clean
 
 help:
 	@echo "sync          Install the locked project environment"
@@ -11,6 +11,7 @@ help:
 	@echo "test          Run the pytest suite"
 	@echo "typecheck     Run Pyrefly type checks"
 	@echo "check         Run lint, format, type checks, and tests"
+	@echo "infra-check   Check Terraform formatting and validity (needs terraform)"
 	@echo "hooks         Enable the Git pre-push hook"
 	@echo "clean         Remove local build and cache output"
 
@@ -36,6 +37,11 @@ typecheck:
 	$(UV) run --locked pyrefly check
 
 check: lint format-check typecheck test
+
+infra-check:
+	terraform -chdir=infra fmt -check -recursive
+	terraform -chdir=infra init -backend=false -input=false
+	terraform -chdir=infra validate
 
 hooks:
 	git config core.hooksPath .githooks

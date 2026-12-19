@@ -1,6 +1,7 @@
 """Command-line entry point for the Civic Service Requests project."""
 
 import logging
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -10,11 +11,21 @@ from pydantic import ValidationError
 
 from civic_service_requests import __version__
 from civic_service_requests.batch import DEFAULT_WINDOW_END, DEFAULT_WINDOW_START, BatchContext
-from civic_service_requests.intermediate_store import DEFAULT_DB_PATH, DuckDbIntermediateStore
+from civic_service_requests.gcp import (
+    DEFAULT_LOCATION,
+    gcp_intermediate_store,
+    gcp_product_store,
+    gcp_raw_store,
+)
+from civic_service_requests.intermediate_store import (
+    DEFAULT_DB_PATH,
+    DuckDbIntermediateStore,
+    IntermediateStore,
+)
 from civic_service_requests.pipelines import build_intermediate, land_raw, publish_product
 from civic_service_requests.pipelines.land_raw.context import DEFAULT_PAGE_SIZE, DEFAULT_RETRIES
-from civic_service_requests.product_store import DuckDbProductStore
-from civic_service_requests.raw_store import DEFAULT_RAW_DIR, LocalRawStore
+from civic_service_requests.product_store import DuckDbProductStore, ProductStore
+from civic_service_requests.raw_store import DEFAULT_RAW_DIR, LocalRawStore, RawStore
 from civic_service_requests.source import NycOpenDataSource
 
 app = typer.Typer(
@@ -29,7 +40,7 @@ def about() -> None:
     """Show the product and current implementation checkpoint."""
     typer.echo("Civic Service Requests (civic_service_requests)")
     typer.echo("Series: Build a Data Platform on a Budget")
-    typer.echo("Checkpoint: part 5, local output port")
+    typer.echo("Checkpoint: part 6, deploy to GCP")
 
 
 @app.command()
@@ -52,6 +63,58 @@ def _build_context[ContextT: BatchContext](
         raise typer.Exit(2) from exc
 
 
+class Backend(StrEnum):
+    LOCAL = "local"
+    GCP = "gcp"
+
+
+BackendOption = Annotated[
+    Backend, typer.Option(help="Where raw files and tables live: local files or Google Cloud.")
+]
+ProjectOption = Annotated[
+    str | None,
+    typer.Option(envvar="CIVIC_GCP_PROJECT", help="Google Cloud project ID (--backend gcp)."),
+]
+BucketOption = Annotated[
+    str | None,
+    typer.Option(envvar="CIVIC_RAW_BUCKET", help="Raw Cloud Storage bucket (--backend gcp)."),
+]
+LocationOption = Annotated[
+    str, typer.Option(envvar="CIVIC_GCP_LOCATION", help="BigQuery location (--backend gcp).")
+]
+
+
+def _require(option: str, value: str | None) -> str:
+    if not value:
+        typer.echo(f"Invalid option {option}: required with --backend gcp", err=True)
+        raise typer.Exit(2)
+    return value
+
+
+def _raw_store(
+    backend: Backend, raw_dir: Path, project: str | None, bucket: str | None
+) -> RawStore:
+    if backend is Backend.LOCAL:
+        return LocalRawStore(raw_dir)
+    return gcp_raw_store(project, _require("--bucket", bucket))
+
+
+def _intermediate_store(
+    backend: Backend, db_path: Path, project: str | None, location: str
+) -> IntermediateStore:
+    if backend is Backend.LOCAL:
+        return DuckDbIntermediateStore(db_path)
+    return gcp_intermediate_store(_require("--project", project), location)
+
+
+def _product_store(
+    backend: Backend, db_path: Path, project: str | None, location: str
+) -> ProductStore:
+    if backend is Backend.LOCAL:
+        return DuckDbProductStore(db_path)
+    return gcp_product_store(_require("--project", project), location)
+
+
 @app.command("land-raw")
 def land_raw_command(
     start: Annotated[
@@ -65,8 +128,11 @@ def land_raw_command(
         int, typer.Option(help="Retries per page before the run stops.")
     ] = DEFAULT_RETRIES,
     raw_dir: Annotated[Path, typer.Option(help="Local raw store root.")] = DEFAULT_RAW_DIR,
+    backend: BackendOption = Backend.LOCAL,
+    project: ProjectOption = None,
+    bucket: BucketOption = None,
 ) -> None:
-    """Land one batch of NYC 311 source pages and a manifest in the local raw store."""
+    """Land one batch of NYC 311 source pages and a manifest in the raw store."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     # httpx logs each request URL at INFO; run logs carry only run facts.
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -78,9 +144,10 @@ def land_raw_command(
         retries=retries,
     )
 
+    raw_store = _raw_store(backend, raw_dir, project, bucket)
     source = NycOpenDataSource()
     try:
-        manifest = land_raw.run(context, source, LocalRawStore(raw_dir))
+        manifest = land_raw.run(context, source, raw_store)
     except StepExecutionError as exc:
         typer.echo(
             f"Run {context.run_id} is incomplete: {type(exc.original).__name__}: {exc.original}",
@@ -108,16 +175,21 @@ def build_intermediate_command(
     db_path: Annotated[
         Path, typer.Option(help="DuckDB file holding intermediate.")
     ] = DEFAULT_DB_PATH,
+    backend: BackendOption = Backend.LOCAL,
+    project: ProjectOption = None,
+    bucket: BucketOption = None,
+    location: LocationOption = DEFAULT_LOCATION,
 ) -> None:
     """Overwrite one interval of intermediate from its latest complete raw run."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     context = _build_context(
         build_intermediate.BuildIntermediateContext, window_start=start, window_end=end
     )
+    # Check every cloud option before any client exists.
+    intermediate_store = _intermediate_store(backend, db_path, project, location)
+    raw_store = _raw_store(backend, raw_dir, project, bucket)
     try:
-        summary = build_intermediate.run(
-            context, LocalRawStore(raw_dir), DuckDbIntermediateStore(db_path)
-        )
+        summary = build_intermediate.run(context, raw_store, intermediate_store)
     except StepExecutionError as exc:
         typer.echo(
             f"Build {context.run_id} failed: {type(exc.original).__name__}: {exc.original}",
@@ -145,16 +217,19 @@ def publish_product_command(
     db_path: Annotated[
         Path, typer.Option(help="DuckDB file holding the intermediate and odp schemas.")
     ] = DEFAULT_DB_PATH,
+    backend: BackendOption = Backend.LOCAL,
+    project: ProjectOption = None,
+    location: LocationOption = DEFAULT_LOCATION,
 ) -> None:
     """Check one interval of intermediate and, if it passes, publish it to the output port."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     context = _build_context(
         publish_product.PublishProductContext, window_start=start, window_end=end
     )
+    intermediate_store = _intermediate_store(backend, db_path, project, location)
+    product_store = _product_store(backend, db_path, project, location)
     try:
-        summary = publish_product.run(
-            context, DuckDbIntermediateStore(db_path), DuckDbProductStore(db_path)
-        )
+        summary = publish_product.run(context, intermediate_store, product_store)
     except StepExecutionError as exc:
         typer.echo(
             f"Publish {context.run_id} failed: {type(exc.original).__name__}: {exc.original}",

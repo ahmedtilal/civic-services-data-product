@@ -25,7 +25,8 @@ source:
       Point-in-time measurement from the live source; the source can change.
       See docs/data-product.md.
 
-# Storage is local until part 6 maps these layers to Cloud Storage and BigQuery.
+# Storage is local by default. With `--backend gcp` (part 6) the same layers map to the `cloud`
+# block at the end of this file.
 input_port:
   format: csv
   storage: local-filesystem
@@ -113,3 +114,22 @@ quality:
   minimum_row_count: none
   require_idempotent_publication: true
   freshness_sla: none
+
+# Part 6: the Google Cloud mapping. Names are fixed by docs/adr/0004; the project and raw
+# bucket are deployment settings, not part of the product.
+cloud:
+  location: europe-west2
+  input_port:
+    storage: cloud-storage
+    path: gs://<raw-bucket>/{run_id}/
+    completion_marker: manifest.json
+  intermediate:
+    storage: bigquery
+    dataset: civic_services_intermediate
+  output_port:
+    storage: bigquery
+    dataset: civic_services_odp
+    view: civic_service_requests
+  audit:
+    storage: bigquery
+    dataset: civic_services_audit

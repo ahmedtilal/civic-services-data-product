@@ -26,11 +26,11 @@ The draft schema and quality expectations live in [the data product contract](da
 
 ## Local first
 
-The first version runs on a laptop: raw pages are files on disk, and the intermediate table and output view live in one DuckDB file. A cloud account is not required until [part 6](roadmap.md).
+The first version runs on a laptop: raw pages are files on disk, and the intermediate table and output view live in one DuckDB file. A cloud account is not required: the local backend is the default, and part 6 adds Google Cloud as a second backend.
 
-Cloud access sits behind small interfaces, such as a raw store with read and write operations for pages and manifests. Part 6 adds Cloud Storage and BigQuery implementations without changing the pipeline steps or the product fields. Pure transformations and `--help` never need credentials.
+Cloud access sits behind small interfaces, such as a raw store with read and write operations for pages and manifests. Part 6 adds Cloud Storage and BigQuery implementations (`--backend gcp`) without changing the pipeline steps or the product fields. Pure transformations and `--help` never need credentials.
 
-Planned cloud shape, to be confirmed in part 6: one project, with Cloud Storage and BigQuery co-located in `europe-west2`, a intermediate dataset `civic_services_intermediate`, and a consumer dataset `civic_services_odp`.
+Cloud shape (part 6): one project, with Cloud Storage and BigQuery co-located in `europe-west2`. The raw bucket holds the input port. BigQuery has three datasets named after the ports ([ADR 0004](adr/0004-name-the-schemas-after-the-ports.md)): `civic_services_intermediate`, `civic_services_odp` (the snapshot and the consumer view) and `civic_services_audit` (quality reports). A runtime service account can create and read raw objects but not overwrite or delete them, edits only those datasets, and has no key. [Terraform](../infra/README.md) creates all of it, with its state in a remote bucket. Interval replaces run as BigQuery transactions ([ADR 0005](adr/0005-replace-intervals-in-bigquery-with-a-transaction.md)).
 
 ## Runtime
 

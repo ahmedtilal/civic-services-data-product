@@ -1,7 +1,9 @@
 from collections.abc import Callable
 from datetime import date
+from pathlib import Path
 from typing import Any
 
+import polars as pl
 import pytest
 
 from civic_service_requests.pipelines.land_raw import LandRawContext
@@ -59,3 +61,37 @@ def make_context() -> Callable[..., LandRawContext]:
 @pytest.fixture
 def store(tmp_path) -> LocalRawStore:
     return LocalRawStore(tmp_path / "raw")
+
+
+class FakeWarehouse:
+    """Records what the BigQuery stores ask of the warehouse, in order, and plays back results."""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, str, Any]] = []
+        self.results: dict[str, list[dict[str, Any]]] = {}  # SQL marker -> rows returned
+        self.failures: dict[str, Exception] = {}  # SQL marker -> error raised
+
+    def run(self, sql: str, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        self.events.append(("run", sql, dict(params or {})))
+        for marker, error in self.failures.items():
+            if marker in sql:
+                raise error
+        for marker, rows in self.results.items():
+            if marker in sql:
+                return rows
+        return []
+
+    def load_parquet(self, table: str, path: Path) -> None:
+        # The file is a temporary one, so keep what it held.
+        self.events.append(("load", table, pl.read_parquet(path)))
+
+    def runs(self) -> list[tuple[str, dict[str, Any]]]:
+        return [(sql, params) for kind, sql, params in self.events if kind == "run"]
+
+    def loads(self) -> dict[str, pl.DataFrame]:
+        return {table: frame for kind, table, frame in self.events if kind == "load"}
+
+
+@pytest.fixture
+def warehouse() -> FakeWarehouse:
+    return FakeWarehouse()
