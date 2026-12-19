@@ -2,3 +2,6 @@
 project_id        = "your-project-id"
 github_repository = "owner/repository"
 state_bucket      = "your-project-id-tfstate"
+
+# Only if the repository uses immutable OIDC subjects (see README.md):
+# github_subject_prefix = "repo:owner@123/repository@456"

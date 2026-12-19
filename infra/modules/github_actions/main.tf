@@ -1,5 +1,6 @@
 locals {
-  repo_principal = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.repository}"
+  subject_prefix = coalesce(var.subject_prefix, "repo:${var.repository}")
+  repo_principal = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/${local.subject_prefix}"
 
   # Cloud permissions follow the workflow, not the person: each service account can be used only
   # by the jobs that need it.
