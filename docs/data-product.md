@@ -37,7 +37,7 @@ The sample is the earliest rows of each day, so it is not representative. Do not
 
 ## Ports and storage
 
-The first implementation is local. Part 6 maps the same layers to Cloud Storage and BigQuery.
+The default implementation is local. With `--backend gcp`, part 6 maps the same layers to Cloud Storage and BigQuery in `europe-west2`: raw pages and manifests in a bucket, `civic_services_intermediate`, `civic_services_odp` (consumers query the view `civic_services_odp.civic_service_requests`) and `civic_services_audit`. The ten product fields and the quality gate are the same. BigQuery stores `created_at` and `closed_at` as `DATETIME`, like the local naive timestamps.
 
 - Raw pages are kept byte-for-byte under `data/raw/<run-id>/`.
 - `manifest.json` records source URL, date bounds, run ID, retrieval time, page offsets, row counts, sizes, and SHA-256 checksums. Page paths are relative to the raw root. It is written last and marks a complete run.

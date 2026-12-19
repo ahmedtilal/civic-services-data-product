@@ -11,6 +11,8 @@ authors = [{ name = "Ahmed Osman" }]
 requires-python = ">=3.14,<3.15"
 dependencies = [
   "duckdb==2.0.1",
+  "google-cloud-bigquery==3.47.2",
+  "google-cloud-storage==3.18.2",
   "httpx==0.28.1",
   "masoora==0.4.0",
   "polars==2.1.0",
