@@ -30,3 +30,25 @@ variable "raw_bucket_name" {
   type        = string
   default     = null
 }
+
+variable "image_tag" {
+  description = "Version tag of the civic-data image the daily job runs. The workflows read it from pyproject.toml."
+  type        = string
+}
+
+variable "schedule" {
+  description = "Cron schedule of the daily job. A proposed time, not a freshness commitment."
+  type        = string
+  default     = "0 6 * * *"
+}
+
+variable "schedule_time_zone" {
+  type    = string
+  default = "Etc/UTC"
+}
+
+variable "job_timeout" {
+  description = "Longest one run may take. A proposed limit until run times are measured."
+  type        = string
+  default     = "3600s"
+}

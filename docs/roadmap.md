@@ -10,7 +10,7 @@ Each part is a branch. A branch is the previous branch plus one squashed commit,
 | `part-04-intermediate-layer` | 5. Build the intermediate layer | Validate and normalize records, report rejects, and overwrite the interval in DuckDB so reruns are safe. | Implement `build-intermediate` and the `intermediate` schema. |
 | `part-05-local-output-port` | 6. Publish a local output port | Check an interval against the quality gate and publish it behind the documented DuckDB view. | Implement `publish-product`, the `odp` snapshot and view, and a consumer query. |
 | `part-06-deploy-to-gcp` | 7. Deploy to GCP with Terraform | Move raw storage and the query interface to Cloud Storage and BigQuery in `europe-west2`. | Add reviewed Terraform, cloud implementations of the storage interfaces, and a container image. |
-| `part-07-schedule-observe` | 8. Schedule, observe, and debug | Schedule the daily job, inspect a failed run, and recover it. | Add `run-daily`, the Cloud Run Job schedule, structured logs, alerts, and optional Grafana instructions. |
+| `part-07-schedule-observe` | 8. Schedule, observe, and debug | Schedule the daily job, inspect a failed run, and recover it. | Add `run-daily`, the Cloud Run Job schedule, structured logs, a recovery walkthrough, and optional Grafana instructions. Alerts are deferred. |
 | `part-08-review` | 9. Review the platform | Compare measured costs and behavior with assumptions, recap limits, and identify extensions. | Update observed costs and decisions; keep Iceberg and a catalog as later work. |
 
 `master` is the last branch plus an index of the parts. The first series ends with one reliable, observable data product. A second format, Iceberg, catalog, and warehouse are extensions rather than prerequisites.

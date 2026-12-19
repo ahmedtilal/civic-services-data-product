@@ -6,11 +6,12 @@ Terraform for the Google Cloud deployment of the data product (part 6). Everythi
 - BigQuery datasets `civic_services_intermediate`, `civic_services_odp` and `civic_services_audit` ([ADR 0004](../docs/adr/0004-name-the-schemas-after-the-ports.md));
 - an Artifact Registry Docker repository `civic-data`;
 - the runtime service account `civic-data-runtime`, with no key, and these grants: create and view objects in the raw bucket (it cannot overwrite or delete a page), Data Editor on the three datasets, and BigQuery Job User on the project;
-- the APIs these need: Cloud Storage, BigQuery, Artifact Registry, IAM and Cloud Resource Manager (which project-level IAM changes go through).
+- the APIs these need: Cloud Storage, BigQuery, Artifact Registry, Cloud Run, Cloud Scheduler, IAM and Cloud Resource Manager (which project-level IAM changes go through);
+- the daily job (part 7): the Cloud Run Job `civic-data-daily`, which runs the image tagged `image_tag` as the runtime account with one task and no retry, a Cloud Scheduler trigger (`schedule`, UTC, an unmeasured placeholder), and the account `civic-data-scheduler`, which may only run that job. The first apply after adding this is manual, because the deployer needs its new roles (Cloud Run Admin, Cloud Scheduler Admin, Service Account User) before CI can create the job. The image for `image_tag` must already be in Artifact Registry.
 
 ## Layout
 
-The root wires four modules, and `iam` is the only one that knows about the others.
+The root wires the modules, and `iam` is the only one that knows about the storage and warehouse modules.
 
 | Path | Owns |
 |---|---|
@@ -20,6 +21,7 @@ The root wires four modules, and `iam` is the only one that knows about the othe
 | `modules/storage` | The raw bucket |
 | `modules/warehouse` | The three BigQuery datasets |
 | `modules/registry` | The Artifact Registry repository |
+| `modules/job` | The Cloud Run Job, its Cloud Scheduler trigger, and the trigger's service account |
 | `modules/iam` | The service account and its bucket, dataset and project grants |
 | `outputs.tf` | The bucket, image repository and service account for the CLI and part 7 |
 

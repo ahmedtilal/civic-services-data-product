@@ -13,9 +13,11 @@ from civic_service_requests.pipelines.publish_product.write import (
     make_publish_window,
 )
 from civic_service_requests.product_store import ProductStore
+from civic_service_requests.run_log import log_run
 
 INTERMEDIATE_BATCH = "staged_batch"
 QUALITY_REPORT = "quality_report"
+STAGE = "publish-product"
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +50,7 @@ def run(
     Logs run facts, never row payloads. Raises StepExecutionError if the publish stops, with
     QualityCheckFailed as `.original` when the gate failed; the published data is then unchanged.
     """
-    bounds = f"{context.window_start}..{context.window_end}"
-    logger.info("run_id=%s bounds=%s started", context.run_id, bounds)
+    log_run(logger, STAGE, context, "started")
     began = time.monotonic()
     try:
         catalog = build_pipeline(intermediate, products).run(context)
@@ -57,24 +58,25 @@ def run(
         failures = (
             exc.original.report.failures if isinstance(exc.original, QualityCheckFailed) else {}
         )
-        logger.error(
-            "run_id=%s bounds=%s outcome=failed error=%s failures=%s duration=%.1fs",
-            context.run_id,
-            bounds,
-            type(exc.original).__name__,
-            failures,
+        log_run(
+            logger,
+            STAGE,
+            context,
+            "failed",
             time.monotonic() - began,
+            error=type(exc.original).__name__,
+            failures=",".join(sorted(failures)),
         )
         raise
     report: QualityReport = catalog[QUALITY_REPORT]
-    logger.info(
-        "run_id=%s bounds=%s outcome=complete published=%d rejected=%d new_statuses=%d "
-        "duration=%.1fs",
-        context.run_id,
-        bounds,
-        report.row_count,
-        report.rejected,
-        len(report.new_statuses),
+    log_run(
+        logger,
+        STAGE,
+        context,
+        "complete",
         time.monotonic() - began,
+        published=report.row_count,
+        rejected=report.rejected,
+        new_statuses=len(report.new_statuses),
     )
     return PublishSummary(published=report.row_count, report=report)

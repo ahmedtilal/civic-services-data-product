@@ -8,7 +8,7 @@ The project is local first. It starts with the product boundary, a versioned Pyt
 
 Each part of the series is a branch. A branch is the previous branch plus one commit, so the diff between neighbouring branches is the change its article describes. See the [series roadmap](docs/roadmap.md) for the full list.
 
-You are on `part-06-deploy-to-gcp`, which covers article 7.
+You are on `part-07-schedule-observe`, which covers article 8.
 
 ## Quick start
 
@@ -87,6 +87,16 @@ The commands use your Application Default Credentials (`gcloud auth application-
 Infrastructure changes are planned in pull requests and applied by GitHub Actions after approval, and the CLI image is pushed to Artifact Registry, tagged with the version, when the version in `pyproject.toml` is bumped. See [Releasing](docs/development.md#releasing) and [CHANGELOG.md](CHANGELOG.md).
 
 Use `make check` to run Ruff lint and formatting checks, Pyrefly type checks, and the tests. See [Development](docs/development.md) for the full workflow.
+
+## Schedule and observe
+
+`civic-data run-daily` lands, builds and publishes one rolling window in a single process, stopping at the first failing stage:
+
+```sh
+uv run --locked civic-data run-daily --as-of 2025-01-05 --lookback-days 3
+```
+
+On Google Cloud, a Cloud Scheduler trigger starts the Cloud Run Job `civic-data-daily` once a day (Terraform in `infra/`). Each stage logs its run ID, bounds, outcome, counts and duration, as JSON when `CIVIC_LOG_FORMAT=json`, and never row content. The default lookback and the schedule are unmeasured placeholders, there are no alerts yet, and no freshness SLA is published. [docs/operations.md](docs/operations.md) covers reading a run and recovering a failed one; see also [ADR 0007](docs/adr/0007-run-daily-rolls-a-window.md).
 
 ## Project documentation
 

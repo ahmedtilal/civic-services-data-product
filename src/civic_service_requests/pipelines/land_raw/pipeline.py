@@ -12,11 +12,13 @@ from civic_service_requests.pipelines.land_raw.read import (
 from civic_service_requests.pipelines.land_raw.transform import summarise_pages
 from civic_service_requests.pipelines.land_raw.write import make_write_manifest
 from civic_service_requests.raw_store import RawStore
+from civic_service_requests.run_log import log_run
 from civic_service_requests.source import RawSource
 
 PAGES = "pages"
 SOURCE_COUNT = "source_count"
 SUMMARY = "summary"
+STAGE = "land-raw"
 
 logger = logging.getLogger(__name__)
 
@@ -39,29 +41,24 @@ def run(context: LandRawContext, source: RawSource, store: RawStore) -> Manifest
 
     Raises StepExecutionError if the run stops; the run is then left incomplete.
     """
-    bounds = f"{context.window_start}..{context.window_end}"
-    logger.info("run_id=%s bounds=%s started", context.run_id, bounds)
+    log_run(logger, STAGE, context, "started")
     began = time.monotonic()
     try:
         build_pipeline(source, store).run(context)
     except StepExecutionError:
-        logger.error(
-            "run_id=%s bounds=%s outcome=incomplete duration=%.1fs",
-            context.run_id,
-            bounds,
-            time.monotonic() - began,
-        )
+        log_run(logger, STAGE, context, "incomplete", time.monotonic() - began)
         raise
     manifest = store.read_manifest(context.run_id)
     if manifest is None:
         raise RuntimeError(f"run {context.run_id} finished without a manifest")
-    logger.info(
-        "run_id=%s bounds=%s outcome=complete pages=%d rows=%d duplicates=%d duration=%.1fs",
-        context.run_id,
-        bounds,
-        len(manifest.pages),
-        manifest.total_rows,
-        manifest.duplicate_unique_keys,
+    log_run(
+        logger,
+        STAGE,
+        context,
+        "complete",
         time.monotonic() - began,
+        pages=len(manifest.pages),
+        rows=manifest.total_rows,
+        duplicates=manifest.duplicate_unique_keys,
     )
     return manifest

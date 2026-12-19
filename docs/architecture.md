@@ -41,7 +41,7 @@ The planned pipeline commands are:
 1. `land-raw` fetches the bounded source batch and writes original pages plus a manifest.
 2. `build-intermediate` reads a completed raw run, validates and normalizes it, and merges intermediate data.
 3. `publish-product` checks quality for one interval and replaces that interval of the consumer-facing output.
-4. `run-daily` calls the required stages in sequence for the first scheduled job (part 7).
+4. `run-daily` calls the three pipelines in process over a rolling window and stops at the first failure. A Cloud Run Job runs it on a Cloud Scheduler trigger ([operations](operations.md), [ADR 0007](adr/0007-run-daily-rolls-a-window.md)).
 
 ## Reliability boundaries
 

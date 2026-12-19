@@ -37,6 +37,27 @@ module "iam" {
   depends_on = [google_project_service.apis]
 }
 
+module "job" {
+  source = "./modules/job"
+
+  project_id              = var.project_id
+  location                = var.region
+  image                   = "${var.region}-docker.pkg.dev/${var.project_id}/${module.registry.repository_id}/civic-data:${var.image_tag}"
+  runtime_service_account = module.iam.email
+  schedule                = var.schedule
+  time_zone               = var.schedule_time_zone
+  timeout                 = var.job_timeout
+
+  environment = {
+    CIVIC_GCP_PROJECT  = var.project_id
+    CIVIC_RAW_BUCKET   = module.storage.name
+    CIVIC_GCP_LOCATION = var.region
+    CIVIC_LOG_FORMAT   = "json"
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
 module "github_actions" {
   source = "./modules/github_actions"
 
