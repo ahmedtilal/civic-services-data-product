@@ -4,7 +4,7 @@ This is a draft contract for product `civic_service_requests`. The authoritative
 
 ## Purpose and consumer
 
-The product supports analysis of NYC service requests over time and by responding agency, problem category, borough, and location. Consumers query the published output (`products.civic_service_requests`); they do not depend on raw files or intermediate tables.
+The product supports analysis of NYC service requests over time and by responding agency, problem category, borough, and location. Consumers query the published output (`odp.civic_service_requests`); they do not depend on raw files or intermediate tables.
 
 ## Source and batch
 
@@ -41,8 +41,8 @@ The first implementation is local. Part 6 maps the same layers to Cloud Storage 
 
 - Raw pages are kept byte-for-byte under `data/raw/<run-id>/`.
 - `manifest.json` records source URL, date bounds, run ID, retrieval time, page offsets, row counts, sizes, and SHA-256 checksums. Page paths are relative to the raw root. It is written last and marks a complete run.
-- Intermediate records remain in the `staging` schema of the local DuckDB file (`data/civic.duckdb` by default); table names and internal schema are implementation details. `build-intermediate` overwrites one interval at a time. Rows without a `unique_key` or with an unparseable `created_date` are not loaded; they are listed in `staging.rejects` by page path and row number, with no source payload.
-- The consumer output is the view `products.civic_service_requests`. The proposed output fields are below.
+- Intermediate records remain in the `intermediate` schema of the local DuckDB file (`data/civic.duckdb` by default); table names and internal schema are implementation details. `build-intermediate` overwrites one interval at a time. Rows without a `unique_key` or with an unparseable `created_date` are not loaded; they are listed in `intermediate.rejects` by page path and row number, with no source payload.
+- The consumer output is the view `odp.civic_service_requests`, which selects the fields below from the published snapshot table `odp.service_requests_published`. `publish-product` replaces one interval of the snapshot at a time, and only after the quality gate passes ([ADR 0003](adr/0003-publish-a-gated-snapshot.md)). The proposed output fields are below.
 
 ## Proposed output schema
 
@@ -60,6 +60,23 @@ The first implementation is local. Part 6 maps the same layers to Cloud Storage 
 | `longitude` | DOUBLE | `longitude` | Nullable |
 
 The normalized output names and types are proposals. Verify them against the selected extract before treating this table as stable. The product fields stay the same when the backend changes in part 6.
+
+## Quality gate
+
+`publish-product` checks one interval of intermediate before publishing it.
+
+| Check | Effect |
+|---|---|
+| The interval has no rows | Fails |
+| A row has no `request_id` or no `created_at` | Fails |
+| A `request_id` appears more than once | Fails |
+| `latitude` is outside -90..90 or `longitude` outside -180..180 | Fails |
+| Row count, null rate of `closed_at`, `latitude` and `longitude`, rejects recorded for the interval | Reported |
+| A `status` value not yet in the published snapshot | Reported for review, never rejected |
+
+Every attempt, passed or failed, is kept as one row in `audit.quality_reports` (run ID, interval, outcome, time, row count, rejects, failures, null rates, and new statuses), so the history can be audited. The table is outside the consumer contract and is only added to.
+
+A failed check reports how many rows broke a rule, never the rows. There is no minimum row count: any threshold would be an invented number, so compare the reported count with earlier runs. A consumer example is [queries/requests_by_month_and_borough.sql](../queries/requests_by_month_and_borough.sql). It counts published requests; it does not measure civic need or agency performance.
 
 ## Quality expectations
 

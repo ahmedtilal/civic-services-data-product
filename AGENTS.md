@@ -10,7 +10,7 @@ Use the full product ID `civic_service_requests`. The first source is the NYC Op
 
 Each part of the series is a branch, and a branch is the previous one plus one squashed commit. See [the roadmap](docs/roadmap.md) for the list. This file describes the branch it is on: update it in the same commit that changes what the branch contains, and do not describe code or infrastructure that a later branch adds.
 
-**Current branch: `part-04-intermediate-layer` (article 5).** It adds `civic-data build-intermediate`, a Masoora pipeline that validates and normalizes the latest complete raw run for an interval and overwrites that interval in the DuckDB `staging` schema ([ADR 0002](docs/adr/0002-staging-overwrites-the-interval.md)), on top of `civic-data land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)). There is no quality gate, no `products` view, and no cloud resources yet.
+**Current branch: `part-05-local-output-port` (article 6).** It adds `civic-data publish-product`, a Masoora pipeline that checks one interval of intermediate against a quality gate and replaces that interval in the published snapshot behind the `odp.civic_service_requests` view ([ADR 0003](docs/adr/0003-publish-a-gated-snapshot.md)). It builds on `civic-data build-intermediate`, which overwrites an interval of the DuckDB `intermediate` schema ([ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md)), and `civic-data land-raw` ([ADR 0001](docs/adr/0001-run-completeness-and-reconciliation.md)). There are no cloud resources yet.
 
 - The exploration notebook (`notebooks/nyc_311_exploration.py`) still declares its own pinned dependencies and writes nothing.
 - Record measured source numbers with the date and a note that they are point-in-time. Never record an estimate as a measurement. Tests must not depend on live source numbers.
@@ -31,17 +31,24 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 - Tests need no network. Their layout and scope are in [the coding standards](CODING_STANDARDS.md#tests).
 - Logs carry run ID, bounds, counts, duration, and outcome only.
 
-### Intermediate layer and staging rules
+### Intermediate layer and intermediate rules
 
 - `build-intermediate` takes the interval a scheduler passes (`--start`, exclusive `--end`) and reads only the latest complete run whose window equals it. With none, it fails; it never reads another window or an incomplete run.
 - Verify every page's size and SHA-256 against the manifest before parsing. Never modify raw files.
-- Staging writes go through the `StagingStore` interface (`DuckDbStagingStore` locally). One transaction deletes the interval's rows, inserts the new ones, and replaces the interval's rows in `staging.rejects`; a failure leaves the earlier rows. `request_id` stays unique.
-- Rejects hold the page path, row number, `unique_key`, and reason, never the row payload. Do not add a row-count guard or quality thresholds before part 5.
+- Intermediate writes go through the `IntermediateStore` interface (`DuckDbIntermediateStore` locally). One transaction deletes the interval's rows, inserts the new ones, and replaces the interval's rows in `intermediate.rejects`; a failure leaves the earlier rows. `request_id` stays unique.
+- Rejects hold the page path, row number, `unique_key`, and reason, never the row payload.
 - Tests use a real DuckDB file in a temporary directory.
+
+### Quality gate and output port rules
+
+- Consumers read only the `odp.civic_service_requests` view. Publishing goes through the `ProductStore` interface (`DuckDbProductStore` locally): one transaction replaces the interval in `odp.service_requests_published`, and the view lists the ten contract columns by name.
+- `publish-product` takes the same interval as `build-intermediate` (`--start`, exclusive `--end`). It publishes only if the gate passes, and a failure leaves the earlier published rows and the view unchanged. An interval with no staged rows fails; it is never published as empty.
+- The gate fails only on the rules in ADR 0003. Null rates, the reject count, row count, and new status values are reported, never enforced. Do not add a row-count floor or other invented threshold; the coordinate limits are geographic bounds.
+- Quality reports and logs hold counts, never row content. Keep the gate checks pure Polars functions of the staged rows.
+- Every publish attempt, passed or failed, adds one row to `audit.quality_reports`. Rows in the `audit` schema are only ever added, never replaced or deleted, and the schema stays out of `odp`.
 
 Later parts add these rules to this file as the matching code lands:
 
-- **Part 5**: the quality gate and the `products` output view.
 - **Part 6**: Google Cloud, Terraform, `europe-west2`, and credential rules.
 - **Part 7**: scheduling, logging fields, and alerts.
 
@@ -49,10 +56,11 @@ Later parts add these rules to this file as the matching code lands:
 
 - Keep the installable package under `src/civic_service_requests/`; keep the Typer CLI thin.
 - Each pipeline is a package, `pipelines/<name>/`: `context.py`, `read.py`, `transform.py`, `write.py` for its steps, and `pipeline.py` with `build_pipeline` and `run`. Add `transform.py` only when there is a transform. Code shared by pipelines (manifest, raw store, source) sits at the package root. Other code imports a pipeline through its `__init__.py`; the CLI may also import its default constants from `context.py`, or from `batch.py` for the window and run ID shared by every pipeline's context.
+- SQL that a store runs lives in `src/civic_service_requests/sql/<schema>/<statement>.sql`, loaded with `load_sql`, with DuckDB named parameters (`$name`). Do not build SQL from strings in Python; a path or identifier cannot be a parameter, so pass data through Parquet files, as the stores do.
 - Read [the coding standards](CODING_STANDARDS.md) before writing or reviewing Python or tests.
 - Use Pydantic at command and pipeline boundaries.
 - The project is local first. Do not add cloud dependencies, credentials, or infrastructure before part 6.
-- Keep consumer-facing output separate from raw files and internal staging data.
+- Keep consumer-facing output separate from raw files and internal intermediate data.
 - Make writes safe to retry. The live NYC source can change older rows, so never imply that created-date filtering alone gives a freshness guarantee.
 - Do not publish a freshness SLA until source changes and schedule behavior have been measured.
 

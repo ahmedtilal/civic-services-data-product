@@ -8,7 +8,7 @@ The project is local first. It starts with the product boundary, a versioned Pyt
 
 Each part of the series is a branch. A branch is the previous branch plus one commit, so the diff between neighbouring branches is the change its article describes. See the [series roadmap](docs/roadmap.md) for the full list.
 
-You are on `part-04-intermediate-layer`, which covers article 5.
+You are on `part-05-local-output-port`, which covers article 6.
 
 ## Quick start
 
@@ -41,14 +41,34 @@ uv run --locked civic-data land-raw --start 2025-01-01 --end 2025-01-03 --retrie
 
 ## Build the intermediate layer
 
-`build-intermediate` reads the latest complete run for one interval, checks each page against its manifest, validates and normalizes the rows, and replaces that interval in the `staging` schema of `data/civic.duckdb` in one transaction. Rows that fail validation are listed in `staging.rejects`. Run it with the same `--start` and `--end` as `land-raw`; a scheduler passes its data interval here:
+`build-intermediate` reads the latest complete run for one interval, checks each page against its manifest, validates and normalizes the rows, and replaces that interval in the `intermediate` schema of `data/civic.duckdb` in one transaction. Rows that fail validation are listed in `intermediate.rejects`. Run it with the same `--start` and `--end` as `land-raw`; a scheduler passes its data interval here:
 
 ```sh
 uv run --locked civic-data build-intermediate
 uv run --locked civic-data build-intermediate --start 2025-01-01 --end 2025-01-03
 ```
 
-Rebuilding an interval gives the same rows, and a newer landing replaces them, including removing requests the source no longer returns. See [ADR 0002](docs/adr/0002-staging-overwrites-the-interval.md).
+Rebuilding an interval gives the same rows, and a newer landing replaces them, including removing requests the source no longer returns. See [ADR 0002](docs/adr/0002-intermediate-overwrites-the-interval.md).
+
+## Publish the output port
+
+`publish-product` checks one interval of intermediate against the quality gate and, if it passes, replaces that interval in the published snapshot behind the view `odp.civic_service_requests`. Consumers query that view and never touch `intermediate` or the raw files. Run it with the same `--start` and `--end` as `build-intermediate`:
+
+```sh
+uv run --locked civic-data publish-product
+uv run --locked civic-data publish-product --start 2025-01-01 --end 2025-01-03
+```
+
+The gate fails on an empty interval, a missing `request_id` or `created_at`, a repeated `request_id`, and coordinates outside the globe. It reports null rates, rejects, and new status values without failing. A failed gate exits 1 and leaves the published data as it was. See [ADR 0003](docs/adr/0003-publish-a-gated-snapshot.md).
+
+A consumer needs the database file, opened read-only. For example, [queries/requests_by_month_and_borough.sql](queries/requests_by_month_and_borough.sql) counts requests by month and borough:
+
+```python
+import duckdb
+
+with duckdb.connect("data/civic.duckdb", read_only=True) as con:
+    con.sql(open("queries/requests_by_month_and_borough.sql").read()).show()
+```
 
 Use `make check` to run Ruff lint and formatting checks, Pyrefly type checks, and the tests. See [Development](docs/development.md) for the full workflow.
 

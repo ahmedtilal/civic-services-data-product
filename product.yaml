@@ -35,15 +35,23 @@ input_port:
 
 intermediate:
   storage: duckdb
-  schema: staging
+  schema: intermediate
   table: service_requests
   rejects_table: rejects
   write_mode: overwrite_interval
 
+audit:
+  storage: duckdb
+  schema: audit
+  table: quality_reports
+  write_mode: append
+
 output_port:
   storage: duckdb
-  schema: products
+  schema: odp
   view: civic_service_requests
+  snapshot_table: service_requests_published
+  write_mode: overwrite_interval
   schema_fields:
     - name: request_id
       type: VARCHAR
@@ -93,8 +101,15 @@ output_port:
 quality:
   reject_missing_request_id: true
   reject_unparseable_created_at: true
+  gate_fails_on:
+    - interval_has_no_rows
+    - missing_request_id_or_created_at
+    - duplicate_request_id
+    - coordinates_out_of_range
   allow_null_closed_at: true
   allow_null_coordinates: true
   report_null_rates: true
+  report_new_status_values: true
+  minimum_row_count: none
   require_idempotent_publication: true
   freshness_sla: none

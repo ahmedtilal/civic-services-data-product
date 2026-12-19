@@ -30,4 +30,4 @@ Judgement calls that `make check` cannot enforce. A breach is a review finding t
 - **Pyramid:** test each behaviour at the lowest level that can catch its regression. Most tests are unit tests of one module, a few run a whole pipeline, and the CLI tests cover only what the CLI decides (exit codes, messages).
 - **Earn its place:** each test names a regression it would catch. Behaviour owned by a library, restated constants and cases already covered lower down need no test.
 - **Boundaries:** fake only the source and the network. Use a real store in a temporary directory.
-- **Pipeline wiring:** in a module-scoped fixture, run `pipeline.to_testable(reads=...)` once, with every read step replaced and writes captured. Assert each dataset in `result.catalog`, and the write inputs in `result.written`, in its own test.
+- **Pipeline wiring:** create a module-scoped fixture with `make_pipeline_fixture(pipeline, context, reads=..., scope="module")`, so the pipeline runs once with every read step replaced and writes captured. Assert each dataset in `result.catalog`, and the write inputs in `result.written`, in its own test.
