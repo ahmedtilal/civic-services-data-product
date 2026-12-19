@@ -42,6 +42,7 @@ module "github_actions" {
 
   project_id        = var.project_id
   repository        = var.github_repository
+  subject_prefix    = var.github_subject_prefix
   state_bucket      = var.state_bucket
   registry_location = module.registry.location
   registry_id       = module.registry.repository_id

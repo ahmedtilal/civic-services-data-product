@@ -70,6 +70,13 @@ After the first apply, GitHub Actions plans and applies this configuration ([ADR
    | `GCP_PLANNER_SERVICE_ACCOUNT` | Output `github_planner_service_account` |
    | `GCP_DEPLOYER_SERVICE_ACCOUNT` | Output `github_deployer_service_account` |
    | `GCP_PUBLISHER_SERVICE_ACCOUNT` | Output `github_publisher_service_account` |
+   | `GH_OIDC_SUBJECT_PREFIX` | Only if your repository uses immutable subjects; see below |
+
+   The deployer and publisher accounts match the exact `sub` claim of the GitHub token. Newer repositories use immutable subjects, such as `repo:owner@123/repository@456:ref:refs/heads/master`, and then those accounts are refused with `iam.serviceAccounts.getAccessToken` denied. Check with the command below. If it prints a prefix, set it as `github_subject_prefix` in `terraform.tfvars`, apply, and set it as the `GH_OIDC_SUBJECT_PREFIX` variable. Leave both unset otherwise.
+
+   ```sh
+   gh api repos/OWNER/REPOSITORY/actions/oidc/customization/sub --jq '.use_immutable_subject, .sub_claim_prefix'
+   ```
 
 2. Create an environment named `production` in Settings, Environments, and add required reviewers. This is what lets a person approve each apply, and the deployer account can be used only from it.
 3. A pull request that changes `infra/` gets a plan comment. After it merges, approve the `production` deployment to apply the same plan.

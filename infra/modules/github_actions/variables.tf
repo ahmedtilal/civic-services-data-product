@@ -7,6 +7,12 @@ variable "repository" {
   type        = string
 }
 
+variable "subject_prefix" {
+  description = "Start of the token's sub claim. Null means repo:<repository>. A repository that uses immutable subjects needs the value from the GitHub API (see infra/README.md)."
+  type        = string
+  default     = null
+}
+
 variable "state_bucket" {
   description = "The Terraform state bucket, which the plan and apply accounts read."
   type        = string

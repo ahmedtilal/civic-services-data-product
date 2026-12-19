@@ -14,6 +14,12 @@ variable "github_repository" {
   type        = string
 }
 
+variable "github_subject_prefix" {
+  description = "Start of the GitHub token's sub claim, if the repository customizes it. Leave unset for repo:<github_repository>."
+  type        = string
+  default     = null
+}
+
 variable "state_bucket" {
   description = "The Terraform state bucket (the same one passed to init). Workflows read and write state there."
   type        = string

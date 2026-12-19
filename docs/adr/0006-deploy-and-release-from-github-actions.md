@@ -17,6 +17,8 @@ Infrastructure and the CLI image change for different reasons and at different s
   - `github-deployer` can change the infrastructure. Only jobs in the `production` environment can use it.
   - `github-publisher` can write to the one image repository. Only jobs on `master` can use it.
 
+- **Subjects** are matched exactly, so the start of the `sub` claim is an input (`github_subject_prefix`, the `GH_OIDC_SUBJECT_PREFIX` variable). Repositories with immutable subjects have a different prefix from `repo:owner/name`, and the planner is unaffected because it matches on the `repository` attribute.
+
 ## Consequences
 
 - The first apply is manual, from a laptop, because it creates the identities that CI uses. After that, CI applies.
