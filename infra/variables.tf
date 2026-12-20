@@ -52,3 +52,14 @@ variable "job_timeout" {
   type        = string
   default     = "3600s"
 }
+
+variable "daily_retries" {
+  description = "Retries per source page in the daily job (0–10). This does not retry a Cloud Run task."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.daily_retries >= 0 && var.daily_retries <= 10 && floor(var.daily_retries) == var.daily_retries
+    error_message = "daily_retries must be a whole number from 0 through 10."
+  }
+}

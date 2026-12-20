@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from civic_service_requests.intermediate_store import IntermediateStore
 from civic_service_requests.manifest import Manifest
 from civic_service_requests.pipelines import build_intermediate, land_raw, publish_product
+from civic_service_requests.pipelines.land_raw.context import DEFAULT_RETRIES
 from civic_service_requests.product_store import ProductStore
 from civic_service_requests.raw_store import RawStore
 from civic_service_requests.source import RawSource
@@ -25,6 +26,12 @@ class DailyOptions(BaseModel):
         default=DEFAULT_LOOKBACK_DAYS,
         ge=1,
         description="Days before as_of to land, build and publish again.",
+    )
+    retries: int = Field(
+        default=DEFAULT_RETRIES,
+        ge=0,
+        le=10,
+        description="Retries per source page before landing stops.",
     )
 
 
@@ -58,6 +65,7 @@ def run_daily(
     *,
     as_of: date,
     lookback_days: int,
+    retries: int = DEFAULT_RETRIES,
     source: RawSource,
     raw: RawStore,
     intermediate: IntermediateStore,
@@ -66,7 +74,9 @@ def run_daily(
     start, end = daily_window(as_of, lookback_days)
     try:
         landed = land_raw.run(
-            land_raw.LandRawContext(window_start=start, window_end=end), source, raw
+            land_raw.LandRawContext(window_start=start, window_end=end, retries=retries),
+            source,
+            raw,
         )
     except StepExecutionError as exc:
         raise DailyRunFailed(land_raw.STAGE, exc.original) from exc

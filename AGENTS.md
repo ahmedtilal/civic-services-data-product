@@ -67,6 +67,7 @@ Each part of the series is a branch, and a branch is the previous one plus one s
 - The lookback (`DEFAULT_LOOKBACK_DAYS`), the schedule and the job timeout are unmeasured placeholders. Do not call them measured, and do not publish a freshness SLA, until the source's update times and revision lag are measured, with dates, as point-in-time numbers.
 - Every stage logs through `log_run` in `run_log.py`: stage, run ID, bounds, outcome, counts, duration. Counts and exception class names only, never row content or exception messages from the source. `CIVIC_LOG_FORMAT=json` selects the JSON format that Cloud Logging reads.
 - The Cloud Run Job has one task and no retry. Scheduler retries only a failed start. There are no alerts in this part.
+- `run-daily` uses `--retries` (or `CIVIC_RETRIES`) for bounded per page source retries; this does not change the Cloud Run task retry policy.
 
 ## Architecture constraints
 

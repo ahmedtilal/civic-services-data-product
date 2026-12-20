@@ -6,6 +6,12 @@ A version bump in `pyproject.toml` is what publishes a release: the container im
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
+### Added
+
+- Configurable per page retries for `run-daily` with `--retries` or `CIVIC_RETRIES`, and a Terraform setting for the Cloud Run job.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

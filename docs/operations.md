@@ -4,7 +4,7 @@ How the daily job runs, what its logs say, and how to recover a failed run. Part
 
 ## What runs
 
-Cloud Scheduler starts the Cloud Run Job `civic-data-daily` once a day. The job runs the CLI image as the keyless runtime service account, with `civic-data run-daily --backend gcp`. One task, no automatic retry: a failed execution stays failed until a person reruns it.
+Cloud Scheduler starts the Cloud Run Job `civic-data-daily` once a day. The job runs the CLI image as the keyless runtime service account, with `civic-data run-daily --backend gcp`. One task, no automatic task retry: a failed execution stays failed until a person reruns it. The daily command can retry individual failed source pages.
 
 `run-daily` calls the three pipelines in process, in order, over one rolling window ([ADR 0007](adr/0007-run-daily-rolls-a-window.md)):
 
@@ -21,8 +21,11 @@ The first failing stage stops the run. Later stages do not run, and the earlier 
 | Value | Setting | Status |
 |---|---|---|
 | Lookback | 3 days (`DEFAULT_LOOKBACK_DAYS`) | **Unmeasured placeholder.** How far back the source revises rows has not been measured. |
+| Page retries | 0 (`var.daily_retries`, passed as `CIVIC_RETRIES`) | Defaults to zero; configure from 0 through 10. These retries apply to source pages, not Cloud Run tasks. |
 | Schedule | `0 6 * * *`, UTC (`var.schedule`) | **Unmeasured placeholder.** The hour the source refreshes has not been measured. |
 | Timeout | 3600 s (`var.job_timeout`) | **Proposed.** No run time has been measured. |
+
+For a manual run, `--retries N` sets the per page retry count; `CIVIC_RETRIES=N` is equivalent, and the explicit option takes precedence. Invalid values fail before any source request.
 
 No freshness SLA is published. The source can change older rows, so a daily run does not guarantee fresh data. Measure the source's update times and revision lag, record the dates, and then choose the lookback and schedule.
 

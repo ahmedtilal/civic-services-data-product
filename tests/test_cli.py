@@ -1,6 +1,7 @@
 import logging
 import re
 
+import duckdb
 import pytest
 from typer.testing import CliRunner
 
@@ -172,7 +173,67 @@ def test_daily_runs_every_stage_and_reports_the_window(monkeypatch, make_source,
     assert "Daily run complete for 2025-01-02..2025-01-05: 2 rows published" in result.output
 
 
+def test_daily_retries_a_failed_page_and_publishes_its_data(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1], fail_pages={0: 1}))
+
+    result = invoke_daily(
+        "--as-of",
+        "2025-01-05",
+        "--retries",
+        "1",
+        "--raw-dir",
+        str(tmp_path / "raw"),
+        "--db-path",
+        str(tmp_path / "c.duckdb"),
+    )
+
+    assert result.exit_code == 0
+    assert "1 rows published" in result.output
+    with duckdb.connect(str(tmp_path / "c.duckdb"), read_only=True) as connection:
+        published = connection.execute(
+            "SELECT request_id FROM odp.civic_service_requests"
+        ).fetchall()
+    assert published == [("1",)]
+
+
+def test_daily_retries_can_come_from_the_environment(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1], fail_pages={0: 1}))
+    monkeypatch.setenv("CIVIC_RETRIES", "1")
+
+    result = invoke_daily(
+        "--as-of",
+        "2025-01-05",
+        "--raw-dir",
+        str(tmp_path / "raw"),
+        "--db-path",
+        str(tmp_path / "c.duckdb"),
+    )
+
+    assert result.exit_code == 0
+    assert "1 rows published" in result.output
+
+
+def test_daily_cli_retries_override_the_environment(monkeypatch, make_source, tmp_path):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1], fail_pages={0: 1}))
+    monkeypatch.setenv("CIVIC_RETRIES", "1")
+
+    result = invoke_daily(
+        "--as-of",
+        "2025-01-05",
+        "--retries",
+        "0",
+        "--raw-dir",
+        str(tmp_path / "raw"),
+        "--db-path",
+        str(tmp_path / "c.duckdb"),
+    )
+
+    assert result.exit_code == 1
+    assert "Daily run failed at land-raw" in result.output
+
+
 def test_daily_names_the_failed_stage_and_exits_1(monkeypatch, make_source, tmp_path):
+    monkeypatch.delenv("CIVIC_RETRIES", raising=False)
     monkeypatch.setattr(cli, "NycOpenDataSource", lambda: make_source([1], fail_pages={0: 1}))
 
     result = invoke_daily(
@@ -195,3 +256,21 @@ def test_daily_rejects_a_lookback_below_one_before_any_request(monkeypatch):
 
     assert result.exit_code == 2
     assert "Invalid option lookback_days" in result.output
+
+
+@pytest.mark.parametrize("retries", ["-1", "11"])
+def test_daily_rejects_out_of_range_retries_before_any_request(monkeypatch, retries):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: pytest.fail("no request expected"))
+
+    result = invoke_daily("--retries", retries)
+
+    assert result.exit_code == 2
+
+
+def test_daily_rejects_invalid_retry_environment_before_any_request(monkeypatch):
+    monkeypatch.setattr(cli, "NycOpenDataSource", lambda: pytest.fail("no request expected"))
+    monkeypatch.setenv("CIVIC_RETRIES", "invalid")
+
+    result = invoke_daily()
+
+    assert result.exit_code == 2

@@ -94,7 +94,10 @@ Use `make check` to run Ruff lint and formatting checks, Pyrefly type checks, an
 
 ```sh
 uv run --locked civic-data run-daily --as-of 2025-01-05 --lookback-days 3
+uv run --locked civic-data run-daily --as-of 2025-01-05 --retries 1
 ```
+
+`--retries` sets the number of retries for a failed source page, from `0` through `10`, and defaults to `0`. `CIVIC_RETRIES` sets the same value; an explicit `--retries` takes precedence. Values outside that range fail before a source request. Terraform sets the Cloud Run job's value with `daily_retries`.
 
 On Google Cloud, a Cloud Scheduler trigger starts the Cloud Run Job `civic-data-daily` once a day (Terraform in `infra/`). Each stage logs its run ID, bounds, outcome, counts and duration, as JSON when `CIVIC_LOG_FORMAT=json`, and never row content. The default lookback and the schedule are unmeasured placeholders, there are no alerts yet, and no freshness SLA is published. [docs/operations.md](docs/operations.md) covers reading a run and recovering a failed one; see also [ADR 0007](docs/adr/0007-run-daily-rolls-a-window.md).
 
