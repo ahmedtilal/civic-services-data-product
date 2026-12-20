@@ -7,7 +7,7 @@ Terraform for the Google Cloud deployment of the data product (part 6). Everythi
 - an Artifact Registry Docker repository `civic-data`;
 - the runtime service account `civic-data-runtime`, with no key, and these grants: create and view objects in the raw bucket (it cannot overwrite or delete a page), Data Editor on the three datasets, and BigQuery Job User on the project;
 - the APIs these need: Cloud Storage, BigQuery, Artifact Registry, Cloud Run, Cloud Scheduler, IAM and Cloud Resource Manager (which project-level IAM changes go through);
-- the daily job (part 7): the Cloud Run Job `civic-data-daily`, which runs the image tagged `image_tag` as the runtime account with one task and no retry, a Cloud Scheduler trigger (`schedule`, UTC, an unmeasured placeholder), and the account `civic-data-scheduler`, which may only run that job. The first apply after adding this is manual, because the deployer needs its new roles (Cloud Run Admin, Cloud Scheduler Admin, Service Account User) before CI can create the job. The image for `image_tag` must already be in Artifact Registry.
+- the daily job (part 7): the Cloud Run Job `civic-data-daily`, which runs the image tagged `image_tag` as the runtime account with one task and no retry, a configurable per source page retry count (`daily_retries`, default 0), a Cloud Scheduler trigger (`schedule`, UTC, an unmeasured placeholder), and the account `civic-data-scheduler`, which may only run that job. The first apply after adding this is manual, because the deployer needs its new roles (Cloud Run Admin, Cloud Scheduler Admin, Service Account User) before CI can create the job. The image for `image_tag` must already be in Artifact Registry.
 
 ## Layout
 
@@ -56,7 +56,7 @@ terraform apply plan.tfplan
 
 Read the plan before applying it. `make infra-check` (from the repository root) runs `terraform fmt -check` and `terraform validate` without a backend or credentials.
 
-To use the product, point the CLI at the outputs: `CIVIC_GCP_PROJECT` is your project and `CIVIC_RAW_BUCKET` is the `raw_bucket` output.
+To use the product, point the CLI at the outputs: `CIVIC_GCP_PROJECT` is your project and `CIVIC_RAW_BUCKET` is the `raw_bucket` output. Set `daily_retries` in `terraform.tfvars` to configure `CIVIC_RETRIES` on the daily job (0 through 10); this does not change the Cloud Run task retry policy.
 
 ## Deploying from GitHub Actions
 

@@ -261,6 +261,15 @@ def run_daily_command(
         int, typer.Option(help="Days before --as-of to land, build and publish again.")
     ] = DEFAULT_LOOKBACK_DAYS,
     page_size: Annotated[int, typer.Option(help="Rows per CSV page.")] = DEFAULT_PAGE_SIZE,
+    retries: Annotated[
+        int,
+        typer.Option(
+            envvar="CIVIC_RETRIES",
+            min=0,
+            max=10,
+            help="Retries per source page before landing stops (0-10).",
+        ),
+    ] = DEFAULT_RETRIES,
     raw_dir: Annotated[Path, typer.Option(help="Local raw store root.")] = DEFAULT_RAW_DIR,
     db_path: Annotated[
         Path, typer.Option(help="DuckDB file holding intermediate and odp.")
@@ -276,6 +285,7 @@ def run_daily_command(
         DailyOptions,
         as_of=as_of or source_today().isoformat(),
         lookback_days=lookback_days,
+        retries=retries,
     )
     raw_store = _raw_store(backend, raw_dir, project, bucket)
     intermediate_store = _intermediate_store(backend, db_path, project, location)
@@ -285,6 +295,7 @@ def run_daily_command(
         summary = run_daily(
             as_of=options.as_of,
             lookback_days=options.lookback_days,
+            retries=options.retries,
             source=source,
             raw=raw_store,
             intermediate=intermediate_store,

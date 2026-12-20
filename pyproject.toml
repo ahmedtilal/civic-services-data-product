@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "civic-service-requests"
-version = "0.2.0"
+version = "0.2.1"
 description = "A small, replayable NYC 311 data product."
 readme = "README.md"
 authors = [{ name = "Ahmed Osman" }]

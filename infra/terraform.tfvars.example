@@ -7,4 +7,7 @@ state_bucket      = "your-project-id-tfstate"
 # github_subject_prefix = "repo:owner@123/repository@456"
 
 # The daily job runs this image version (the workflows read it from pyproject.toml).
-image_tag = "0.2.0"
+image_tag = "0.2.1"
+
+# Retries for a failed source page in the daily run; Cloud Run task retries stay disabled.
+daily_retries = 0

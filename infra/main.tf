@@ -53,6 +53,7 @@ module "job" {
     CIVIC_RAW_BUCKET   = module.storage.name
     CIVIC_GCP_LOCATION = var.region
     CIVIC_LOG_FORMAT   = "json"
+    CIVIC_RETRIES      = tostring(var.daily_retries)
   }
 
   depends_on = [google_project_service.apis]
